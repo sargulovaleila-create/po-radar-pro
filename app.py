@@ -1,0 +1,169 @@
+import asyncio, json, os, random, struct, time, zlib
+from http import HTTPStatus
+import websockets
+from assets import ASSETS, ALL_ASSETS, TIMEFRAMES
+from indicators import analyze_candles
+from market_feed import binance_ws_worker, interbank_fx_worker, SPOT_PRICES
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SSID_FILE = os.path.join(BASE_DIR, "ssid.txt")
+HTML_FILE = os.path.join(BASE_DIR, "index.html")
+
+SAVED_SSID = os.environ.get("PO_SSID", "").strip()
+if not SAVED_SSID and os.path.exists(SSID_FILE):
+    SAVED_SSID = open(SSID_FILE).read().strip()
+
+STATE = {
+    "ssid": SAVED_SSID, "connected": False, "mode": "Подключение...",
+    "ticks": {}, "payouts": {}, "po_exact": set(),
+    "balance": 100.0, "risk_pct": 2.0, "stop_loss_pct": 10.0,
+}
+
+BASE_PRICES = {"EURUSD_otc": 1.0845, "GBPUSD_otc": 1.2672, "USDJPY_otc": 154.32, "XAUUSD_otc": 2645.5, "USCrude_otc": 69.4, "#AAPL_otc": 228.1, "#TSLA_otc": 342.8, "BTCUSD_otc": 94200.0}
+
+for a in ALL_ASSETS:
+    base = BASE_PRICES.get(a, 1.15000)
+    STATE["payouts"][a] = random.choice([82, 85, 88, 90, 92])
+    now = time.time(); p = base
+    STATE["ticks"][a] = [(now - (2500 - i) * 15, (p := p * (1 + random.uniform(-0.0002, 0.0002)))) for i in range(2500)]
+
+def build_candles(ticks, tf_sec, limit=75):
+    buckets = {}
+    for ts, price in ticks:
+        b = int(ts // tf_sec) * tf_sec
+        if b not in buckets: buckets[b] = {"open": price, "high": price, "low": price, "close": price}
+        else:
+            c = buckets[b]; c["high"] = max(c["high"], price); c["low"] = min(c["low"], price); c["close"] = price
+    res = [buckets[k] for k in sorted(buckets.keys())[-limit:]]
+    for i in range(1, len(res)):
+        res[i]["open"] = res[i-1]["close"]
+        res[i]["high"] = max(res[i]["high"], res[i]["open"], res[i]["close"])
+        res[i]["low"] = min(res[i]["low"], res[i]["open"], res[i]["close"])
+    return res
+
+async def po_worker():
+    urls = [
+        "wss://api-eu.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://demo-api-eu.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-sc.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-l.po.market/socket.io/?EIO=4&transport=websocket",
+    ]
+    idx = 0
+    while True:
+        ssid = STATE["ssid"].strip()
+        if ssid:
+            try: open(SSID_FILE, "w").write(ssid)
+            except Exception: pass
+            url = urls[idx % len(urls)]; idx += 1
+            try:
+                async with websockets.connect(url, origin="https://pocketoption.com", user_agent_header="Mozilla/5.0", ping_interval=None) as ws:
+                    await ws.recv(); await ws.send("40"); await ws.recv()
+                    await ws.send(ssid if ssid.startswith("42") else f'42["auth",{{"session":"{ssid}","isDemo":1,"uid":0,"platform":2}}]')
+                    while STATE["ssid"].strip() == ssid:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=25)
+                        if isinstance(raw, bytes): raw = raw.decode("utf-8", errors="ignore")
+                        if raw == "2": await ws.send("3")
+                        elif raw.startswith("42"):
+                            pl = json.loads(raw[2:])
+                            if isinstance(pl, list) and len(pl) >= 1:
+                                if pl[0] == "successauth":
+                                    STATE["connected"] = True; STATE["status_msg"] = "PO LIVE"
+                                    for a in ALL_ASSETS:
+                                        await ws.send(f'42["subscribeSymbol","{a}"]')
+                                        await asyncio.sleep(0.06)
+                                elif pl[0] == "updateStream" and len(pl) >= 2 and isinstance(pl[1], list):
+                                    for item in pl[1]:
+                                        sym, ts, val = item[0], float(item[1]), float(item[2])
+                                        if sym in STATE["ticks"]:
+                                            if sym not in STATE["po_exact"]:
+                                                old = STATE["ticks"][sym][-1][1]
+                                                r = val / (old or val)
+                                                STATE["ticks"][sym] = [(t, p * r) for t, p in STATE["ticks"][sym]]
+                                                STATE["po_exact"].add(sym)
+                                            STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
+            except Exception as e:
+                STATE["connected"] = False; STATE["status_msg"] = f"Ошибка PO: {str(e)[:22]}"; STATE["po_exact"].clear()
+        else:
+            STATE["connected"] = False
+
+        now = time.time()
+        for a in ALL_ASSETS:
+            if a in STATE["po_exact"]: continue
+            if a in SPOT_PRICES and not a.endswith("_otc"):
+                sp = SPOT_PRICES[a]; old = STATE["ticks"][a][-1][1]
+                if abs(sp - old) / (old or 1) > 0.02:
+                    r = sp / (old or sp)
+                    STATE["ticks"][a] = [(t, p * r) for t, p in STATE["ticks"][a]]
+                STATE["ticks"][a] = (STATE["ticks"][a] + [(now, sp)])[-2000:]
+            else:
+                lp = STATE["ticks"][a][-1][1]
+                STATE["ticks"][a] = (STATE["ticks"][a] + [(now, lp * (1 + random.uniform(-0.0002, 0.0002)))])[-2000:]
+        await asyncio.sleep(0.8)
+
+async def ws_handler(websocket):
+    user_tf, selected_asset, auto_scan = "1m", "EURUSD_otc", False
+    async def reader():
+        nonlocal user_tf, selected_asset, auto_scan
+        try:
+            async for msg in websocket:
+                cmd = json.loads(msg)
+                if "tf" in cmd and cmd["tf"] in TIMEFRAMES: user_tf = cmd["tf"]
+                if "asset" in cmd and cmd["asset"] in STATE["ticks"]: selected_asset = cmd["asset"]; auto_scan = False
+                if "auto_scan" in cmd: auto_scan = bool(cmd["auto_scan"])
+                if "ssid" in cmd and cmd["ssid"].strip(): STATE["ssid"] = cmd["ssid"].strip()
+                if "balance" in cmd: STATE["balance"] = max(1.0, float(cmd["balance"]))
+                if "risk_pct" in cmd: STATE["risk_pct"] = max(0.5, min(50.0, float(cmd["risk_pct"])))
+                if "stop_loss_pct" in cmd: STATE["stop_loss_pct"] = max(1.0, min(100.0, float(cmd["stop_loss_pct"])))
+        except Exception: pass
+    rt = asyncio.create_task(reader())
+    try:
+        while True:
+            info = TIMEFRAMES[user_tf]; menu_data = {}; all_res = []
+            for cat_name, cat_assets in ASSETS.items():
+                clist = []
+                for a in cat_assets:
+                    c = build_candles(STATE["ticks"][a], info["sec"], 60)
+                    if len(c) >= 10:
+                        res = analyze_candles(c, a, user_tf, info["exp"], STATE["payouts"].get(a, 80))
+                        res["_c"] = c[-45:]
+                        all_res.append(res)
+                        clist.append({"asset": a, "payout": res["payout"], "signal": res["signal"], "confidence": res["confidence"]})
+                menu_data[cat_name] = clist
+            strong = [r for r in all_res if r["signal"] != "WAIT"]
+            if strong:
+                strong.sort(key=lambda x: x["confidence"], reverse=True)
+                if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
+            act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
+            candles = act.pop("_c", [])
+            for r in all_res: r.pop("_c", None)
+            bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
+            await websocket.send(json.dumps({
+                "connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset,
+                "candles": candles, "analysis": act, "menu": menu_data,
+                "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}
+            }))
+            await asyncio.sleep(0.8)
+    except Exception: pass
+    finally: rt.cancel()
+
+PNG_ICON = b"\x89PNG\r\n\x1a\n" + struct.pack("!I", 13) + b"IHDR" + struct.pack("!IIBBBBB", 192, 192, 8, 2, 0, 0, 0) + struct.pack("!I", zlib.crc32(b"IHDR" + struct.pack("!IIBBBBB", 192, 192, 8, 2, 0, 0, 0)) & 0xffffffff) + struct.pack("!I", len(zlib.compress(b"".join(b"\x00" + b"\x1d\x4e\xd8" * 192 for _ in range(192))))) + b"IDAT" + zlib.compress(b"".join(b"\x00" + b"\x1d\x4e\xd8" * 192 for _ in range(192))) + struct.pack("!I", zlib.crc32(b"IDAT" + zlib.compress(b"".join(b"\x00" + b"\x1d\x4e\xd8" * 192 for _ in range(192)))) & 0xffffffff) + struct.pack("!I", 0) + b"IEND" + struct.pack("!I", zlib.crc32(b"IEND") & 0xffffffff)
+
+async def process_request(conn, req):
+    if req.path == "/ws": return None
+    if req.path == "/sw.js": return conn.respond(HTTPStatus.OK, "self.addEventListener('fetch', e => {});")
+    if req.path == "/icon.png": return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","image/png")]), PNG_ICON)
+    if req.path == "/manifest.json":
+        m = json.dumps({"name":"PO RADAR PRO","short_name":"PO RADAR","start_url":"/","scope":"/","display":"standalone","background_color":"#0b0f19","theme_color":"#0b0f19","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png"}]})
+        return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","application/json")]), m.encode())
+    return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","text/html; charset=utf-8")]), open(HTML_FILE, encoding="utf-8").read().encode("utf-8"))
+
+async def main():
+    port = int(os.environ.get("PORT", 8000))
+    print(f"PO RADAR PRO (Turbo) запущен на порту {port}")
+    asyncio.create_task(po_worker())
+    asyncio.create_task(binance_ws_worker())
+    asyncio.create_task(interbank_fx_worker())
+    async with websockets.serve(ws_handler, "0.0.0.0", port, process_request=process_request):
+        await asyncio.Future()
+
+if __name__ == "__main__": asyncio.run(main())
