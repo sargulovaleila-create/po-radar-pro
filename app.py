@@ -77,7 +77,7 @@ async def po_worker():
             else:
                 is_demo = True
                 auth_msg = f'42["auth",{{"session":{json.dumps(ssid)},"isDemo":1,"uid":0,"platform":2}}]'
-            urls = real_urls + demo_urls
+            urls = demo_urls if is_demo else real_urls
             url = urls[idx % len(urls)]; idx += 1
             host = url.split("//")[1].split("/")[0].split(".")[0]
             try:
