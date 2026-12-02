@@ -99,30 +99,60 @@ async def po_worker():
                     await asyncio.sleep(0.2)
                     await ws.send('42["ps"]')
                     last_pkt = "wait"
+                    subscribed = False
                     while STATE["ssid"].strip() == ssid:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=10)
-                        if isinstance(raw, bytes): raw = raw.decode("utf-8", errors="ignore")
-                        if raw == "2": await ws.send("3")
-                        else:
-                            last_pkt = str(raw)[:20]
+                        raw = await asyncio.wait_for(ws.recv(), timeout=20)
+                        if isinstance(raw, bytes):
+                            raw = raw.decode("utf-8", errors="ignore")
+                        last_pkt = str(raw)[:20]
+                        if raw == "2":
+                            await ws.send("3")
+                            continue
+                        json_part = None
                         if raw.startswith("42"):
-                            pl = json.loads(raw[2:])
-                            if isinstance(pl, list) and len(pl) >= 1:
-                                if pl[0] == "successauth":
-                                    STATE["connected"] = True; STATE["status_msg"] = "PO LIVE"
-                                    for a in ALL_ASSETS:
-                                        await ws.send(f'42["subscribeSymbol","{a}"]')
-                                        await asyncio.sleep(0.06)
-                                elif pl[0] == "updateStream" and len(pl) >= 2 and isinstance(pl[1], list):
-                                    for item in pl[1]:
-                                        sym, ts, val = item[0], float(item[1]), float(item[2])
-                                        if sym in STATE["ticks"]:
-                                            if sym not in STATE["po_exact"]:
-                                                old = STATE["ticks"][sym][-1][1]
-                                                r = val / (old or val)
-                                                STATE["ticks"][sym] = [(t, p * r) for t, p in STATE["ticks"][sym]]
-                                                STATE["po_exact"].add(sym)
-                                            STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
+                            json_part = raw[2:]
+                        elif raw.startswith("451-"):
+                            json_part = raw[4:]
+                        elif raw.startswith("["):
+                            json_part = raw
+                        if not json_part:
+                            continue
+                        try:
+                            pl = json.loads(json_part)
+                        except Exception:
+                            continue
+                        if not subscribed and (
+                            (isinstance(pl, list) and len(pl) >= 1 and pl[0] == "successauth")
+                            or (isinstance(pl, list) and len(pl) > 0 and isinstance(pl[0], dict) and "id" in pl[0])
+                        ):
+                            subscribed = True
+                            STATE["connected"] = True
+                            STATE["status_msg"] = "PO LIVE"
+                            for a in ALL_ASSETS:
+                                await ws.send(f'42["subscribeSymbol","{a}"]')
+                                await asyncio.sleep(0.05)
+                        elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
+                            for item in pl[1]:
+                                if isinstance(item, list) and len(item) >= 3:
+                                    sym, ts, val = item[0], float(item[1]), float(item[2])
+                                    if sym in STATE["ticks"]:
+                                        if sym not in STATE["po_exact"]:
+                                            old = STATE["ticks"][sym][-1][1]
+                                            r = val / (old or val)
+                                            STATE["ticks"][sym] = [(t, p * r) for t, p in STATE["ticks"][sym]]
+                                            STATE["po_exact"].add(sym)
+                                        STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
+                        elif isinstance(pl, list) and len(pl) > 0 and isinstance(pl[0], list) and len(pl[0]) >= 3 and isinstance(pl[0][0], str):
+                            for item in pl:
+                                if isinstance(item, list) and len(item) >= 3:
+                                    sym, ts, val = item[0], float(item[1]), float(item[2])
+                                    if sym in STATE["ticks"]:
+                                        if sym not in STATE["po_exact"]:
+                                            old = STATE["ticks"][sym][-1][1]
+                                            r = val / (old or val)
+                                            STATE["ticks"][sym] = [(t, p * r) for t, p in STATE["ticks"][sym]]
+                                            STATE["po_exact"].add(sym)
+                                        STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
             except Exception as e:
                 STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:14]} [{last_pkt}]"; STATE["po_exact"].clear()
         else:
