@@ -56,7 +56,16 @@ async def po_worker():
             except Exception: pass
             url = urls[idx % len(urls)]; idx += 1
             try:
-                async with websockets.connect(url, origin="https://pocketoption.com", user_agent_header="Mozilla/5.0", ping_interval=None) as ws:
+                proxy_url = os.environ.get("PROXY_URL", "").strip()
+                headers = {
+                    "Origin": "https://pocketoption.com",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"
+                }
+                kw = {"additional_headers": headers, "ping_interval": None, "open_timeout": 15}
+                if proxy_url:
+                    kw["proxy"] = proxy_url
+                async with websockets.connect(url, **kw) as ws:
                     await ws.recv(); await ws.send("40"); await ws.recv()
                     await ws.send(ssid if ssid.startswith("42") else f'42["auth",{{"session":"{ssid}","isDemo":1,"uid":0,"platform":2}}]')
                     while STATE["ssid"].strip() == ssid:
