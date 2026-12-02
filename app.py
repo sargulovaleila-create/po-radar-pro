@@ -77,7 +77,7 @@ async def po_worker():
             else:
                 is_demo = True
                 auth_msg = f'42["auth",{{"session":{json.dumps(ssid)},"isDemo":1,"uid":0,"platform":2}}]'
-            urls = demo_urls if is_demo else real_urls
+            urls = real_urls + demo_urls
             url = urls[idx % len(urls)]; idx += 1
             host = url.split("//")[1].split("/")[0].split(".")[0]
             try:
@@ -94,7 +94,7 @@ async def po_worker():
                     await ws.recv(); await ws.send("40"); await ws.recv()
                     await ws.send(auth_msg)
                     while STATE["ssid"].strip() == ssid:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=25)
+                        raw = await asyncio.wait_for(ws.recv(), timeout=10)
                         if isinstance(raw, bytes): raw = raw.decode("utf-8", errors="ignore")
                         if raw == "2": await ws.send("3")
                         elif raw.startswith("42"):
