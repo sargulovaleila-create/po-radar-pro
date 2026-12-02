@@ -49,7 +49,7 @@ textarea{width:100%;height:75px;background:var(--bg);color:#fff;border:1px solid
 .top-chip{display:flex;align-items:center;gap:4px;background:var(--p2);border:1px solid var(--b);border-radius:7px;padding:4px 6px;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer;flex:1;justify-content:center}
 .top-chip.call{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.12);color:#34d399}
 .top-chip.put{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:#f87171}
-.ind-tools{position:absolute;top:36px;left:10px;display:flex;gap:5px;z-index:10}
+.ind-tools{position:absolute;top:68px;left:10px;display:flex;gap:5px;z-index:10}
 .ind-btn{background:rgba(24,32,50,.85);border:1px solid var(--b);color:var(--m);font-size:10px;font-weight:800;padding:4px 8px;border-radius:6px;cursor:pointer}
 .ind-btn.on{border-color:var(--bl);color:#fff;background:rgba(37,99,235,.35)}
 .j-row{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--p2);border:1px solid var(--b);border-radius:8px;margin-bottom:6px;font-size:11px}
@@ -116,7 +116,24 @@ function connectWS(){
       sc.innerText = `${a.confidence}%`;
       if(a.signal !== 'WAIT' && a.confidence >= 82) beep();
     }
-    draw(d.candles, d.analysis);
+    if(d.top_signals && d.top_signals.length){
+        topbar.innerHTML = d.top_signals.map(t => {
+          const cls = t.signal === "CALL" ? "call" : (t.signal === "PUT" ? "put" : "");
+          const ar = t.signal === "CALL" ? "▲" : (t.signal === "PUT" ? "▼" : "•");
+          return `<div class="top-chip ${cls}" onclick="ws.send(JSON.stringify({asset:\x27${t.asset}\x27}))">${t.asset.replace("_otc","")} ${ar} ${t.confidence}%</div>`;
+        }).join("");
+      }
+      if(d.journal){
+        jbtn.textContent = `WR ${d.journal.winrate}%`;
+        jstat.textContent = `WR: ${d.journal.winrate}% (${d.journal.wins}/${d.journal.total})`;
+        jlist.innerHTML = d.journal.items.length ? d.journal.items.map(it => {
+          const bcls = it.status === "WIN" ? "badge-win" : (it.status === "LOSS" ? "badge-loss" : "badge-open");
+          const dcol = it.dir === "CALL" ? "#34d399" : "#f87171";
+          return `<div class="j-row"><div><b>${it.asset}</b> <span style="color:${dcol};font-weight:800">${it.dir}</span> (${it.conf}%)<div style="font-size:10px;color:var(--m)">${it.time} | Вход: ${it.entry_price}${it.close_price ? " -> "+it.close_price : ""}</div></div><span class="${bcls}">${it.status}</span></div>`;
+        }).join("") : `<div style="text-align:center;color:var(--m);padding:16px">Пока нет сигналов >=82%</div>`;
+      }
+      if(d.analysis && d.analysis.signal !== "WAIT" && d.analysis.confidence >= 82 && navigator.vibrate) navigator.vibrate([180,80,180]);
+      draw(d.candles, d.analysis);
   };
   ws.onclose = () => setTimeout(connectWS, 500);
   ws.onerror = () => ws.close();
@@ -231,7 +248,7 @@ function draw(c, a){
         for(let j = i - rPer + 1; j <= i; j++){ const diff = c[j].close - c[j-1].close; if(diff >= 0) g += diff; else l -= diff; }
         rVals[i] = 100 - (100 / (1 + (l === 0 ? 100 : g / l)));
       }
-      const rh = 36, ry0 = H - rh - 4;
+      const rh = 34, ry0 = H - rh - 38;
       x.fillStyle = "rgba(15,22,38,0.75)"; x.fillRect(0, ry0, cw, rh);
       x.strokeStyle = "rgba(255,255,255,0.12)"; x.setLineDash([2,2]);
       [30, 70].forEach(lv => { const y = ry0 + rh - (lv/100)*rh; x.beginPath(); x.moveTo(0, y); x.lineTo(cw, y); x.stroke(); });
