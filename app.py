@@ -226,13 +226,13 @@ async def ws_handler(websocket):
                         all_res.append(res)
                         clist.append({"asset": a, "payout": res["payout"], "signal": res["signal"], "confidence": res["confidence"]})
                 menu_data[cat_name] = clist
-            strong = [r for r in all_res if r["signal"] != "WAIT"]
+            strong = [r for r in all_res if r["signal"] != "WAIT" and r.get("payout", 0) >= 80]
             if strong:
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
-            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted(all_res, key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
+            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= 80], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
             for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
