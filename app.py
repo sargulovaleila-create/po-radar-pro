@@ -42,19 +42,44 @@ def build_candles(ticks, tf_sec, limit=75):
     return res
 
 async def po_worker():
-    urls = [
+    real_urls = [
         "wss://api-eu.po.market/socket.io/?EIO=4&transport=websocket",
-        "wss://demo-api-eu.po.market/socket.io/?EIO=4&transport=websocket",
-        "wss://api-sc.po.market/socket.io/?EIO=4&transport=websocket",
         "wss://api-l.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-sc.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-c.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-fin.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-fr.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-asia.po.market/socket.io/?EIO=4&transport=websocket",
+        "wss://api-us-north.po.market/socket.io/?EIO=4&transport=websocket",
+    ]
+    demo_urls = [
+        "wss://demo-api-eu.po.market/socket.io/?EIO=4&transport=websocket",
     ]
     idx = 0
     while True:
-        ssid = STATE["ssid"].strip()
+        ssid = STATE["ssid"].strip().strip("'")
+        if ssid.startswith(""") and ssid.endswith(""") and not ssid.startswith("42"):
+            ssid = ssid[1:-1]
         if ssid:
-            try: open(SSID_FILE, "w").write(ssid)
-            except Exception: pass
+            try:
+                open(SSID_FILE, "w").write(ssid)
+            except Exception:
+                pass
+            if ssid.startswith("42"):
+                auth_msg = ssid
+                try:
+                    payload = json.loads(ssid[2:])[1]
+                    is_demo = int(payload.get("isDemo", 0)) == 1
+                except Exception:
+                    STATE["status_msg"] = "Ошибка: неверный формат 42[auth]"
+                    await asyncio.sleep(5)
+                    continue
+            else:
+                is_demo = True
+                auth_msg = f'42["auth",{{"session":{json.dumps(ssid)},"isDemo":1,"uid":0,"platform":2}}]'
+            urls = demo_urls if is_demo else real_urls
             url = urls[idx % len(urls)]; idx += 1
+            host = url.split("//")[1].split("/")[0].split(".")[0]
             try:
                 proxy_url = os.environ.get("PROXY_URL", "").strip()
                 headers = {
@@ -67,7 +92,7 @@ async def po_worker():
                     kw["proxy"] = proxy_url
                 async with websockets.connect(url, **kw) as ws:
                     await ws.recv(); await ws.send("40"); await ws.recv()
-                    await ws.send(ssid if ssid.startswith("42") else f'42["auth",{{"session":"{ssid}","isDemo":1,"uid":0,"platform":2}}]')
+                    await ws.send(auth_msg)
                     while STATE["ssid"].strip() == ssid:
                         raw = await asyncio.wait_for(ws.recv(), timeout=25)
                         if isinstance(raw, bytes): raw = raw.decode("utf-8", errors="ignore")
@@ -91,23 +116,10 @@ async def po_worker():
                                                 STATE["po_exact"].add(sym)
                                             STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
             except Exception as e:
-                STATE["connected"] = False; STATE["status_msg"] = f"Ошибка PO: {str(e)[:22]}"; STATE["po_exact"].clear()
+                STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {str(e)[:22]}"; STATE["po_exact"].clear()
         else:
-            STATE["connected"] = False
-
-        now = time.time()
-        for a in ALL_ASSETS:
-            if a in STATE["po_exact"]: continue
-            if a in SPOT_PRICES and not a.endswith("_otc"):
-                sp = SPOT_PRICES[a]; old = STATE["ticks"][a][-1][1]
-                if abs(sp - old) / (old or 1) > 0.02:
-                    r = sp / (old or sp)
-                    STATE["ticks"][a] = [(t, p * r) for t, p in STATE["ticks"][a]]
-                STATE["ticks"][a] = (STATE["ticks"][a] + [(now, sp)])[-2000:]
-            else:
-                lp = STATE["ticks"][a][-1][1]
-                STATE["ticks"][a] = (STATE["ticks"][a] + [(now, lp * (1 + random.uniform(-0.0002, 0.0002)))])[-2000:]
-        await asyncio.sleep(0.8)
+            STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
+        await asyncio.sleep(2.5)
 
 async def ws_handler(websocket):
     user_tf, selected_asset, auto_scan = "1m", "EURUSD_otc", False
