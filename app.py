@@ -165,7 +165,12 @@ async def po_worker():
         await asyncio.sleep(1.0)
 
 
-SIGNAL_LOG, LAST_LOGGED = [], {}
+LOG_FILE = os.path.join(BASE_DIR, "signal_history.json")
+try:
+    SIGNAL_LOG = json.load(open(LOG_FILE, encoding="utf-8")) if os.path.exists(LOG_FILE) else []
+except Exception:
+    SIGNAL_LOG = []
+LAST_LOGGED = {}
 
 def send_tg_alert(text):
     t, c = os.environ.get("TG_BOT_TOKEN", "").strip(), os.environ.get("TG_CHAT_ID", "").strip()
@@ -184,7 +189,7 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
                 cp = ticks[-1][1]; it["close_price"] = cp
                 it["status"] = "WIN" if (cp > it["entry_price"] if it["dir"] == "CALL" else cp < it["entry_price"]) else "LOSS"
     for r in all_res:
-        if r.get("signal") in ("CALL", "PUT") and r.get("confidence", 0) >= 82:
+        if r.get("signal") in ("CALL", "PUT") and r.get("confidence", 0) >= 75:
             key = f"{r['asset']}_{user_tf}"
             exp_sec = int(r.get("exp_sec", 180))
             if now - LAST_LOGGED.get(key, 0) >= exp_sec:
@@ -193,6 +198,10 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
                 del SIGNAL_LOG[40:]
                 msg = f"<b>PO RADAR PRO</b>\nПара: <b>{r['asset']}</b> ({user_tf})\nСигнал: <b>{r['signal']}</b> ({r['confidence']}%)\nВремя сделки: <b>{r.get('exp', '3 мин')}</b>\nВход: <b>на закрытии свечи</b> (<code>{r['price']}</code>)"
                 asyncio.get_event_loop().run_in_executor(None, send_tg_alert, msg)
+    try:
+        json.dump(SIGNAL_LOG[:40], open(LOG_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception:
+        pass
     closed = [x for x in SIGNAL_LOG if x["status"] in ("WIN", "LOSS")]
     wins = len([x for x in closed if x["status"] == "WIN"])
     return {"items": SIGNAL_LOG[:25], "wins": wins, "total": len(closed), "winrate": round((wins / len(closed)) * 100, 1) if closed else 0.0}
