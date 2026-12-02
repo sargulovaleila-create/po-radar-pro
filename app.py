@@ -135,7 +135,7 @@ async def po_worker():
                             STATE["status_msg"] = "PO LIVE"
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
-                                await asyncio.sleep(0.02)
+                                await asyncio.sleep(0.05)
                         elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in pl[1]:
                                 if isinstance(item, list) and len(item) >= 3:
