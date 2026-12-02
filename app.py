@@ -198,15 +198,16 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
     return {"items": SIGNAL_LOG[:25], "wins": wins, "total": len(closed), "winrate": round((wins / len(closed)) * 100, 1) if closed else 0.0}
 
 async def ws_handler(websocket):
-    user_tf, selected_asset, auto_scan = "1m", "EURUSD_otc", False
+    user_tf, selected_asset, auto_scan, min_payout = "1m", "EURUSD_otc", False, 80
     async def reader():
-        nonlocal user_tf, selected_asset, auto_scan
+        nonlocal user_tf, selected_asset, auto_scan, min_payout
         try:
             async for msg in websocket:
                 cmd = json.loads(msg)
                 if "tf" in cmd and cmd["tf"] in TIMEFRAMES: user_tf = cmd["tf"]
                 if "asset" in cmd and cmd["asset"] in STATE["ticks"]: selected_asset = cmd["asset"]; auto_scan = False
                 if "auto_scan" in cmd: auto_scan = bool(cmd["auto_scan"])
+                if "min_payout" in cmd: min_payout = int(cmd["min_payout"])
                 if "ssid" in cmd and cmd["ssid"].strip(): STATE["ssid"] = cmd["ssid"].strip()
                 if "balance" in cmd: STATE["balance"] = max(1.0, float(cmd["balance"]))
                 if "risk_pct" in cmd: STATE["risk_pct"] = max(0.5, min(50.0, float(cmd["risk_pct"])))
@@ -226,13 +227,13 @@ async def ws_handler(websocket):
                         all_res.append(res)
                         clist.append({"asset": a, "payout": res["payout"], "signal": res["signal"], "confidence": res["confidence"]})
                 menu_data[cat_name] = clist
-            strong = [r for r in all_res if r["signal"] != "WAIT" and r.get("payout", 0) >= 80]
+            strong = [r for r in all_res if r["signal"] != "WAIT" and r.get("payout", 0) >= min_payout]
             if strong:
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
-            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= 80], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
+            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= min_payout], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
             for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
