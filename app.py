@@ -162,7 +162,7 @@ async def po_worker():
                 STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:14]} [{last_pkt}]"; STATE["po_exact"].clear()
         else:
             STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
-        await asyncio.sleep(1.0)
+        await asyncio.sleep(0.4)
 
 
 LOG_FILE = os.path.join(BASE_DIR, "signal_history.json")
