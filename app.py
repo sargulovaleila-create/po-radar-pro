@@ -232,18 +232,11 @@ async def ws_handler(websocket):
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
             top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"]} for x in sorted(all_res, key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
-                journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
-                for r in all_res: r.pop("_c", None)
-                bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
-                await websocket.send(json.dumps({"connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset, "candles": candles, "analysis": act, "menu": menu_data, "top_signals": top_signals, "journal": journal_data, "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}}))
-                await asyncio.sleep(0.8); continue #
+            journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
+            for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
-            await websocket.send(json.dumps({
-                "connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset,
-                "candles": candles, "analysis": act, "menu": menu_data,
-                "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}
-            }))
-            await asyncio.sleep(0.8)
+            await websocket.send(json.dumps({"connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset, "candles": candles, "analysis": act, "menu": menu_data, "top_signals": top_signals, "journal": journal_data, "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}}))
+            await asyncio.sleep(0.8); continue
     except Exception: pass
     finally: rt.cancel()
 
