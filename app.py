@@ -116,7 +116,7 @@ async def po_worker():
                                                 STATE["po_exact"].add(sym)
                                             STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
             except Exception as e:
-                STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {str(e)[:22]}"; STATE["po_exact"].clear()
+                STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:22]}"; STATE["po_exact"].clear()
         else:
             STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
         await asyncio.sleep(2.5)
