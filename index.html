@@ -44,14 +44,26 @@ html,body{height:100%;background:var(--bg);color:var(--t);overflow:hidden;displa
 .fld input{width:100%;background:var(--bg);border:1px solid var(--b);color:#fff;padding:8px;border-radius:8px;font-size:13px;font-weight:700}
 textarea{width:100%;height:75px;background:var(--bg);color:#fff;border:1px solid var(--b);border-radius:10px;padding:9px;margin:8px 0 12px;font-size:11.5px}
 .brw{display:flex;gap:8px}.bp{flex:1;background:var(--bl);color:#fff;border:none;padding:11px;border-radius:10px;font-weight:700}.bs{background:#1e293b;color:#fff;border:none;padding:11px 16px;border-radius:10px;font-weight:700}
+
+.top-bar{display:flex;gap:5px;padding:5px 10px;background:var(--p);border-bottom:1px solid var(--b);overflow-x:auto;flex-shrink:0;align-items:center}
+.top-chip{display:flex;align-items:center;gap:4px;background:var(--p2);border:1px solid var(--b);border-radius:7px;padding:4px 6px;font-size:10px;font-weight:700;white-space:nowrap;cursor:pointer;flex:1;justify-content:center}
+.top-chip.call{border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.12);color:#34d399}
+.top-chip.put{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:#f87171}
+.ind-tools{position:absolute;top:36px;left:10px;display:flex;gap:5px;z-index:10}
+.ind-btn{background:rgba(24,32,50,.85);border:1px solid var(--b);color:var(--m);font-size:10px;font-weight:800;padding:4px 8px;border-radius:6px;cursor:pointer}
+.ind-btn.on{border-color:var(--bl);color:#fff;background:rgba(37,99,235,.35)}
+.j-row{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--p2);border:1px solid var(--b);border-radius:8px;margin-bottom:6px;font-size:11px}
+.badge-win{background:rgba(16,185,129,.2);color:#34d399;padding:2px 6px;border-radius:4px;font-weight:800}
+.badge-loss{background:rgba(239,68,68,.2);color:#f87171;padding:2px 6px;border-radius:4px;font-weight:800}
+.badge-open{background:rgba(245,158,11,.2);color:#fbbf24;padding:2px 6px;border-radius:4px;font-weight:800}
 </style></head><body>
 <div class="hdr"><div class="asel" onclick="dd.classList.toggle('open');rm()"><span class="anm" id="ca">EURUSD_otc</span><span class="apy" id="cp">92%</span><span style="font-size:10px;color:var(--m)">▼</span></div>
 <div class="rrm"><div class="bbox" onclick="mdl.style.display='flex'"><div class="btop"><div class="dot" id="dot"></div><span id="bt">$100.00</span></div><div class="rsub" id="rt">Риск 2% ($2.00)</div></div>
-<button class="tbtn" onclick="mdl.style.display='flex'">⚙</button></div></div>
+<button class="tbtn" id="jbtn" style="width:auto;padding:0 8px;font-size:11px;font-weight:800" onclick="jmdl.style.display='flex'">WR 0%</button><button class="tbtn" onclick="mdl.style.display='flex'">⚙</button></div></div>
 <div class="dd" id="dd"><div class="ddt"><button class="tab on" data-c="Валюты (OTC)">OTC</button><button class="tab" data-c="Валюты (Биржа)">Биржа</button><button class="tab" data-c="Акции и Индексы">Акции</button><button class="tab" data-c="Сырье и Металлы">Сырье</button><button class="tab" data-c="Криптовалюты">Крипто</button></div><div class="ddl" id="ddl"></div></div>
 <div class="tfs-bar"><div class="tfs"><button class="tf" data-v="5s">5с</button><button class="tf" data-v="10s">10с</button><button class="tf" data-v="15s">15с</button><button class="tf on" data-v="1m">1м</button><button class="tf" data-v="3m">3м</button><button class="tf" data-v="5m">5м</button><button class="tf" data-v="10m">10м</button></div>
 <button class="abtn on" id="abtn" onclick="au=!au;abtn.classList.toggle('on',au);ws.send(JSON.stringify({auto_scan:au}))">⚡ АВТО</button></div>
-<div class="ca" onclick="dd.classList.remove('open')"><div class="tbdg"><div class="mp" id="bp">Поток: <b>...</b></div><div class="mp" id="t7p">Т7: <b>—</b></div></div>
+<div class="top-bar" id="topbar"><span style="font-size:10px;color:var(--m)">Сканер ТОП-3...</span></div><div class="ca" onclick="dd.classList.remove('open')"><div class="tbdg"><div class="mp" id="bp">Поток: <b>...</b></div><div class="mp" id="t7p">Т7: <b>—</b></div></div>
 <canvas id="ch"></canvas><div class="why WAIT" id="wb"><span class="t7t">T7</span><span id="wt">Анализ Т7 и индикаторов...</span></div></div>
 <div class="dock"><div class="prow"><div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:11px;color:var(--m)">Цена:</span><span class="lp" id="lp">1.08450</span></div><div class="ep" id="et">⏱ 2–4 мин</div></div>
 <div class="pbox"><div class="plbl"><span style="color:#60a5fa" id="buyt">Покупатели 50%</span><span style="color:#f87171" id="sellt">50% Продавцы</span></div><div class="ptrk"><div class="pfl" id="pf" style="width:50%"></div></div></div>
@@ -60,7 +72,7 @@ textarea{width:100%;height:75px;background:var(--bg);color:#fff;border:1px solid
 <div class="fg"><div class="fld"><label>Баланс ($)</label><input type="number" id="ib" value="100"></div><div class="fld"><label>Сделка (%)</label><input type="number" id="ir" value="2"></div><div class="fld"><label>Стоп-день (%)</label><input type="number" id="is" value="10"></div></div>
 <div style="font-size:11px;color:var(--m)" id="sli">Ставка: $2.00 • Стоп: -$10.00</div><textarea id="sv" placeholder='42["auth",...]'></textarea>
 <div class="brw"><button class="bp" onclick="ws.send(JSON.stringify({balance:+ib.value||100,risk_pct:+ir.value||2,stop_loss_pct:+is.value||10,ssid:sv.value}));mdl.style.display='none'">Сохранить</button><button class="bs" onclick="mdl.style.display='none'">Закрыть</button></div></div></div>
-<script>
+<div class="mdl" id="jmdl"><div class="mc"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;font-weight:800">Журнал сигналов (>=82%)</span><span id="jstat" style="font-size:12px;color:#34d399;font-weight:800">WR: 0%</span></div><div id="jlist" style="max-height:55vh;overflow-y:auto;margin-top:6px"></div><button class="bs" onclick="jmdl.style.display='none'">Закрыть</button></div></div><script>
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 let ws, ac="Валюты (OTC)", md={}, sa="EURUSD_otc", lt=0, au=false, lb=0, ticksCount=0;
 
@@ -142,7 +154,7 @@ function rm(){
   ddl.innerHTML = (md[ac]||[]).map(i => `<div class="ddr ${i.asset===sa?'active':''}" onclick="sel('${i.asset}')"><div><b>${i.asset}</b> <span style="color:#60a5fa;font-size:12px">${i.payout}%</span></div><div class="dds ${i.signal}">${i.signal==='CALL'?'▲ ':i.signal==='PUT'?'▼ ':''}${i.confidence}%</div></div>`).join('');
 }
 
-let lastW = 0, lastH = 0, pendingFrame = false;
+let lastW = 0, lastH = 0, pendingFrame = false, showBB = true, showRSI = true;
 function draw(c, a){
   if(pendingFrame) return;
   pendingFrame = true;
@@ -196,7 +208,40 @@ function draw(c, a){
     x.fillStyle = x.strokeStyle;
     x.beginPath(); x.arc((c.length - 1) * st + st / 2, ty(a.t7_line[a.t7_line.length - 1]), 4, 0, 6.29); x.fill();
   }
-  const l = c[c.length - 1].close, yc = ty(l);
+      if(showBB && c.length >= 20){
+      const per = 20, up = [], dn = [];
+      for(let i = 0; i < c.length; i++){
+        if(i < per - 1){ up.push(null); dn.push(null); continue; }
+        let sum = 0; for(let j = i - per + 1; j <= i; j++) sum += c[j].close;
+        const m = sum / per;
+        let sq = 0; for(let j = i - per + 1; j <= i; j++) sq += Math.pow(c[j].close - m, 2);
+        const sd = Math.sqrt(sq / per);
+        up.push(m + 2 * sd); dn.push(m - 2 * sd);
+      }
+      [up, dn].forEach(arr => {
+        x.strokeStyle = "rgba(96,165,250,0.45)"; x.lineWidth = 1.1; x.beginPath(); let stp = false;
+        arr.forEach((v, i) => { if(v === null) return; const px = i * st + st / 2, py = ty(v); if(!stp){ x.moveTo(px, py); stp = true; } else x.lineTo(px, py); });
+        x.stroke();
+      });
+    }
+    if(showRSI && c.length >= 15){
+      const rPer = 14, rVals = new Array(c.length).fill(null);
+      for(let i = rPer; i < c.length; i++){
+        let g = 0, l = 0;
+        for(let j = i - rPer + 1; j <= i; j++){ const diff = c[j].close - c[j-1].close; if(diff >= 0) g += diff; else l -= diff; }
+        rVals[i] = 100 - (100 / (1 + (l === 0 ? 100 : g / l)));
+      }
+      const rh = 36, ry0 = H - rh - 4;
+      x.fillStyle = "rgba(15,22,38,0.75)"; x.fillRect(0, ry0, cw, rh);
+      x.strokeStyle = "rgba(255,255,255,0.12)"; x.setLineDash([2,2]);
+      [30, 70].forEach(lv => { const y = ry0 + rh - (lv/100)*rh; x.beginPath(); x.moveTo(0, y); x.lineTo(cw, y); x.stroke(); });
+      x.setLineDash([]); x.strokeStyle = "#f59e0b"; x.lineWidth = 1.4; x.beginPath(); let stp = false;
+      rVals.forEach((v, i) => { if(v === null) return; const px = i * st + st / 2, py = ry0 + rh - (v/100)*rh; if(!stp){ x.moveTo(px, py); stp = true; } else x.lineTo(px, py); });
+      x.stroke();
+      const lastR = rVals[rVals.length - 1];
+      if(lastR !== null){ x.fillStyle = "#f59e0b"; x.font = "bold 9px system-ui"; x.fillText("RSI " + lastR.toFixed(0), 6, ry0 + 10); }
+    }
+    const l = c[c.length - 1].close, yc = ty(l);
   x.strokeStyle = "#fff"; x.setLineDash([2,2]); x.beginPath(); x.moveTo(0, yc); x.lineTo(cw, yc); x.stroke(); x.setLineDash([]);
   x.fillStyle = "#2563eb"; x.fillRect(cw + 2, yc - 9, pr - 4, 18);
   x.fillStyle = "#fff"; x.font = "bold 10px system-ui";

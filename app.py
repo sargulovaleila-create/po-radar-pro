@@ -1,3 +1,4 @@
+import urllib.request, urllib.parse, time
 import asyncio, json, os, random, struct, time, zlib
 from http import HTTPStatus
 import websockets
@@ -163,6 +164,38 @@ async def po_worker():
             STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
         await asyncio.sleep(1.0)
 
+
+SIGNAL_LOG, LAST_LOGGED = [], {}
+
+def send_tg_alert(text):
+    t, c = os.environ.get("TG_BOT_TOKEN", "").strip(), os.environ.get("TG_CHAT_ID", "").strip()
+    if not t or not c: return
+    try:
+        data = urllib.parse.urlencode({"chat_id": c, "text": text, "parse_mode": "HTML"}).encode()
+        urllib.request.urlopen(urllib.request.Request(f"https://telegram.org{t}/sendMessage", data=data), timeout=5)
+    except Exception: pass
+
+def process_signals_and_log(all_res, user_tf, sec_per_bar):
+    now, exp_sec = time.time(), max(60, min(600, sec_per_bar * 3))
+    for it in SIGNAL_LOG:
+        if it["status"] == "OPEN" and now >= it["close_ts"]:
+            ticks = STATE["ticks"].get(it["asset"], [])
+            if ticks:
+                cp = ticks[-1][1]; it["close_price"] = cp
+                it["status"] = "WIN" if (cp > it["entry_price"] if it["dir"] == "CALL" else cp < it["entry_price"]) else "LOSS"
+    for r in all_res:
+        if r.get("signal") in ("CALL", "PUT") and r.get("confidence", 0) >= 82:
+            key = f"{r['asset']}_{user_tf}"
+            if now - LAST_LOGGED.get(key, 0) >= exp_sec:
+                LAST_LOGGED[key] = now
+                SIGNAL_LOG.insert(0, {"time": time.strftime("%H:%M:%S", time.gmtime(now + 21600)), "asset": r["asset"], "dir": r["signal"], "conf": r["confidence"], "entry_price": r["price"], "close_price": None, "close_ts": now + exp_sec, "status": "OPEN"})
+                del SIGNAL_LOG[40:]
+                msg = f"<b>PO RADAR PRO</b>\nПара: <b>{r['asset']}</b> ({user_tf})\nСигнал: <b>{r['signal']}</b> ({r['confidence']}%)\nВход: <code>{r['price']}</code>"
+                asyncio.get_event_loop().run_in_executor(None, send_tg_alert, msg)
+    closed = [x for x in SIGNAL_LOG if x["status"] in ("WIN", "LOSS")]
+    wins = len([x for x in closed if x["status"] == "WIN"])
+    return {"items": SIGNAL_LOG[:25], "wins": wins, "total": len(closed), "winrate": round((wins / len(closed)) * 100, 1) if closed else 0.0}
+
 async def ws_handler(websocket):
     user_tf, selected_asset, auto_scan = "1m", "EURUSD_otc", False
     async def reader():
@@ -198,7 +231,12 @@ async def ws_handler(websocket):
                 if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
-            for r in all_res: r.pop("_c", None)
+            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"]} for x in sorted(all_res, key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
+                journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
+                for r in all_res: r.pop("_c", None)
+                bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
+                await websocket.send(json.dumps({"connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset, "candles": candles, "analysis": act, "menu": menu_data, "top_signals": top_signals, "journal": journal_data, "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}}))
+                await asyncio.sleep(0.8); continue #
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
             await websocket.send(json.dumps({
                 "connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset,
