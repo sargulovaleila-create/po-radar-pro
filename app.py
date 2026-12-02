@@ -251,7 +251,7 @@ async def process_request(conn, req):
     if req.path == "/manifest.json":
         m = json.dumps({"name":"PO RADAR PRO","short_name":"PO RADAR","start_url":"/","scope":"/","display":"standalone","background_color":"#0b0f19","theme_color":"#0b0f19","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png"}]})
         return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","application/json")]), m.encode())
-    return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","text/html; charset=utf-8")]), open(HTML_FILE, encoding="utf-8").read().encode("utf-8"))
+    return websockets.Response(HTTPStatus.OK, "OK", websockets.Headers([("Content-Type","text/html; charset=utf-8"),("Cache-Control","no-store, no-cache, must-revalidate")]), open(HTML_FILE, encoding="utf-8").read().encode("utf-8"))
 
 async def main():
     port = int(os.environ.get("PORT", 8000))
