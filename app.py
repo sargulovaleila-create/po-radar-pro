@@ -91,13 +91,21 @@ async def po_worker():
                 if proxy_url:
                     kw["proxy"] = proxy_url
                 async with websockets.connect(url, **kw) as ws:
-                    await ws.recv(); await ws.send("40"); await ws.recv()
+                    await ws.recv()
+                    await ws.send("40")
+                    r40 = await asyncio.wait_for(ws.recv(), timeout=10)
+                    await asyncio.sleep(0.2)
                     await ws.send(auth_msg)
+                    await asyncio.sleep(0.2)
+                    await ws.send('42["ps"]')
+                    last_pkt = "wait"
                     while STATE["ssid"].strip() == ssid:
                         raw = await asyncio.wait_for(ws.recv(), timeout=10)
                         if isinstance(raw, bytes): raw = raw.decode("utf-8", errors="ignore")
                         if raw == "2": await ws.send("3")
-                        elif raw.startswith("42"):
+                        else:
+                            last_pkt = str(raw)[:20]
+                        if raw.startswith("42"):
                             pl = json.loads(raw[2:])
                             if isinstance(pl, list) and len(pl) >= 1:
                                 if pl[0] == "successauth":
@@ -116,7 +124,7 @@ async def po_worker():
                                                 STATE["po_exact"].add(sym)
                                             STATE["ticks"][sym] = (STATE["ticks"][sym] + [(ts, val)])[-2000:]
             except Exception as e:
-                STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:22]}"; STATE["po_exact"].clear()
+                STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:14]} [{last_pkt}]"; STATE["po_exact"].clear()
         else:
             STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
         await asyncio.sleep(2.5)
