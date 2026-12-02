@@ -94,7 +94,7 @@ async def po_worker():
                 async with websockets.connect(url, **kw) as ws:
                     await ws.recv()
                     await ws.send("40")
-                    r40 = await asyncio.wait_for(ws.recv(), timeout=10)
+                    r40 = await asyncio.wait_for(ws.recv(), timeout=30)
                     await asyncio.sleep(0.2)
                     await ws.send(auth_msg)
                     await asyncio.sleep(0.2)
@@ -103,10 +103,10 @@ async def po_worker():
                     subscribed = False
                     while STATE["ssid"].strip() == ssid:
                         try:
-                            raw = await asyncio.wait_for(ws.recv(), timeout=15)
+                            raw = await asyncio.wait_for(ws.recv(), timeout=30)
                         except asyncio.TimeoutError:
                             await ws.send('42["ps"]')
-                            raw = await asyncio.wait_for(ws.recv(), timeout=10)
+                            raw = await asyncio.wait_for(ws.recv(), timeout=30)
                         if isinstance(raw, bytes):
                             raw = raw.decode("utf-8", errors="ignore")
                         last_pkt = str(raw)[:20]
@@ -194,7 +194,7 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
             exp_sec = int(r.get("exp_sec", 180))
             if now - LAST_LOGGED.get(key, 0) >= exp_sec:
                 LAST_LOGGED[key] = now
-                SIGNAL_LOG.insert(0, {"time": time.strftime("%H:%M:%S", time.gmtime(now + 21600)), "asset": r["asset"], "dir": r["signal"], "conf": r["confidence"], "entry_price": r["price"], "exp": r.get("exp", "3 мин"), "close_price": None, "close_ts": now + exp_sec, "status": "OPEN"})
+                SIGNAL_LOG.insert(0, {"time": time.strftime("%H:%M:%S", time.gmtime(now + 21600)), "asset": r["asset"] + (" [OTC]" if "_otc" in r["asset"] else " [БИРЖА]"), "dir": r["signal"], "conf": r["confidence"], "entry_price": r["price"], "exp": r.get("exp", "3 мин"), "close_price": None, "close_ts": now + exp_sec, "status": "OPEN"})
                 del SIGNAL_LOG[40:]
                 msg = f"<b>PO RADAR PRO</b>\nПара: <b>{r['asset']}</b> ({user_tf})\nСигнал: <b>{r['signal']}</b> ({r['confidence']}%)\nВремя сделки: <b>{r.get('exp', '3 мин')}</b>\nВход: <b>на закрытии свечи</b> (<code>{r['price']}</code>)"
                 asyncio.get_event_loop().run_in_executor(None, send_tg_alert, msg)
