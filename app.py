@@ -101,7 +101,11 @@ async def po_worker():
                     last_pkt = "wait"
                     subscribed = False
                     while STATE["ssid"].strip() == ssid:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=20)
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=15)
+                        except asyncio.TimeoutError:
+                            await ws.send('42["ps"]')
+                            raw = await asyncio.wait_for(ws.recv(), timeout=10)
                         if isinstance(raw, bytes):
                             raw = raw.decode("utf-8", errors="ignore")
                         last_pkt = str(raw)[:20]
@@ -157,7 +161,7 @@ async def po_worker():
                 STATE["connected"] = False; STATE["status_msg"] = f"PO ({host}): {(str(e) or type(e).__name__)[:14]} [{last_pkt}]"; STATE["po_exact"].clear()
         else:
             STATE["connected"] = False; STATE["status_msg"] = "Ожидание SSID (нажмите шестеренку)"
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(1.0)
 
 async def ws_handler(websocket):
     user_tf, selected_asset, auto_scan = "1m", "EURUSD_otc", False
