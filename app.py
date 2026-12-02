@@ -186,11 +186,12 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
     for r in all_res:
         if r.get("signal") in ("CALL", "PUT") and r.get("confidence", 0) >= 82:
             key = f"{r['asset']}_{user_tf}"
+            exp_sec = int(r.get("exp_sec", 180))
             if now - LAST_LOGGED.get(key, 0) >= exp_sec:
                 LAST_LOGGED[key] = now
-                SIGNAL_LOG.insert(0, {"time": time.strftime("%H:%M:%S", time.gmtime(now + 21600)), "asset": r["asset"], "dir": r["signal"], "conf": r["confidence"], "entry_price": r["price"], "close_price": None, "close_ts": now + exp_sec, "status": "OPEN"})
+                SIGNAL_LOG.insert(0, {"time": time.strftime("%H:%M:%S", time.gmtime(now + 21600)), "asset": r["asset"], "dir": r["signal"], "conf": r["confidence"], "entry_price": r["price"], "exp": r.get("exp", "3 мин"), "close_price": None, "close_ts": now + exp_sec, "status": "OPEN"})
                 del SIGNAL_LOG[40:]
-                msg = f"<b>PO RADAR PRO</b>\nПара: <b>{r['asset']}</b> ({user_tf})\nСигнал: <b>{r['signal']}</b> ({r['confidence']}%)\nВход: <code>{r['price']}</code>"
+                msg = f"<b>PO RADAR PRO</b>\nПара: <b>{r['asset']}</b> ({user_tf})\nСигнал: <b>{r['signal']}</b> ({r['confidence']}%)\nВремя сделки: <b>{r.get('exp', '3 мин')}</b>\nВход: <b>на закрытии свечи</b> (<code>{r['price']}</code>)"
                 asyncio.get_event_loop().run_in_executor(None, send_tg_alert, msg)
     closed = [x for x in SIGNAL_LOG if x["status"] in ("WIN", "LOSS")]
     wins = len([x for x in closed if x["status"] == "WIN"])
@@ -231,7 +232,7 @@ async def ws_handler(websocket):
                 if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
-            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"]} for x in sorted(all_res, key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
+            top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted(all_res, key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
             for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]

@@ -100,8 +100,12 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
         put_hits += 1
         put_notes.append("Т7 импульс вниз")
 
-    # 2. Уровни S/R
-    tol = price * 0.0007
+    # 2. Уровни S/R и фильтр флэта (ATR vs ширина BB)
+    atr = float(np.mean(highs[-14:] - lows[-14:])) if len(highs) >= 14 else float(np.mean(highs - lows))
+    bb_width = bb_high - bb_low
+    is_flat = (atr <= 0) or (bb_width < atr * 1.6)
+
+    tol = max(atr * 0.45, price * 0.0005)
     if price <= sup + tol:
         call_hits += 1
         call_notes.append(f"отбой от S {sup}")
@@ -109,41 +113,44 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
         put_hits += 1
         put_notes.append(f"отбой от R {res}")
 
-    # 3. RSI
-    if rsi_val <= 32:
+    # 3. RSI (более строгие зоны экстремумов)
+    if rsi_val <= 30:
         call_hits += 1
         call_notes.append(f"RSI перепродан ({rsi_val:.0f})")
-    elif rsi_val >= 68:
+    elif rsi_val >= 70:
         put_hits += 1
         put_notes.append(f"RSI перекуплен ({rsi_val:.0f})")
 
     # 4. Поток бирж
     if ex["bias"] == "BUY":
         call_hits += 1
-        call_notes.append(f"поток {ex['source']} ↑")
+        call_notes.append(f"поток {ex['source']}")
     elif ex["bias"] == "SELL":
         put_hits += 1
-        put_notes.append(f"поток {ex['source']} ↓")
+        put_notes.append(f"поток {ex['source']}")
 
-    # 5-11. Остальные скрытые индикаторы
-    if stoch_val <= 22: call_hits += 1
-    elif stoch_val >= 78: put_hits += 1
+    # 5-11. Фильтры тренда, отката и свечного подтверждения
+    if stoch_val <= 20: call_hits += 1
+    elif stoch_val >= 80: put_hits += 1
 
-    if cci_val <= -100: call_hits += 1
-    elif cci_val >= 100: put_hits += 1
+    if cci_val <= -110: call_hits += 1
+    elif cci_val >= 110: put_hits += 1
 
-    if price <= bb_low * 1.0002:
+    if price <= bb_low + atr * 0.15:
         call_hits += 1
-        call_notes.append("прокол нижней BB")
-    elif price >= bb_high * 0.9998:
+        call_notes.append("касание нижней BB")
+    elif price >= bb_high - atr * 0.15:
         put_hits += 1
-        put_notes.append("прокол верхней BB")
+        put_notes.append("касание верхней BB")
 
-    if ema9 > ema21: call_hits += 1
-    elif ema9 < ema21: put_hits += 1
+    trend_up = (ema9 > ema21) and (price > ema50)
+    trend_dn = (ema9 < ema21) and (price < ema50)
 
-    if price > ema50: call_hits += 1
-    elif price < ema50: put_hits += 1
+    if trend_up: call_hits += 1
+    elif trend_dn: put_hits += 1
+
+    if price > ema21 and ema21 > ema50: call_hits += 1
+    elif price < ema21 and ema21 < ema50: put_hits += 1
 
     if macd_h > 0:
         call_hits += 1
@@ -153,43 +160,60 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
         put_notes.append("MACD спад")
 
     body = abs(closes[-1] - opens[-1])
-    if (min(opens[-1], closes[-1]) - lows[-1]) > body * 1.1 or closes[-1] > opens[-1]: call_hits += 1
-    if (highs[-1] - max(opens[-1], closes[-1])) > body * 1.1 or closes[-1] < opens[-1]: put_hits += 1
+    lower_wick = min(opens[-1], closes[-1]) - lows[-1]
+    upper_wick = highs[-1] - max(opens[-1], closes[-1])
+    bull_candle = (closes[-1] > opens[-1] and body >= atr * 0.25) or (lower_wick > body * 1.3 and lower_wick >= atr * 0.35)
+    bear_candle = (closes[-1] < opens[-1] and body >= atr * 0.25) or (upper_wick > body * 1.3 and upper_wick >= atr * 0.35)
+
+    if bull_candle: call_hits += 1
+    if bear_candle: put_hits += 1
+
+    # Динамический подбор экспирации (1-5 мин) под волатильность
+    tf_base = {"5s": 60, "10s": 60, "15s": 60, "1m": 180, "3m": 300, "5m": 300, "10m": 600}.get(tf_name, 180)
+    if tf_name == "1m":
+        exp_sec = 120 if (body > atr * 1.1) else 180
+    else:
+        exp_sec = tf_base
+    exp_label = f"{exp_sec // 60} мин"
+
+    # Защита от контртренда без глубокого экстремума
+    deep_oversold = (rsi_val <= 28 and stoch_val <= 18 and price <= bb_low + atr * 0.2)
+    deep_overbought = (rsi_val >= 72 and stoch_val >= 82 and price >= bb_high - atr * 0.2)
+
+    if trend_dn and not deep_oversold:
+        call_hits = min(call_hits, 5)
+    if trend_up and not deep_overbought:
+        put_hits = min(put_hits, 5)
 
     best_hits = max(call_hits, put_hits)
-    score_map = {11: 98, 10: 97, 9: 95, 8: 92, 7: 88, 6: 82, 5: 74, 4: 64, 3: 54, 2: 44, 1: 35, 0: 28}
-    confidence = score_map.get(best_hits, 50)
+    score_map = {11: 98, 10: 96, 9: 93, 8: 89, 7: 84, 6: 74, 5: 62, 4: 52, 3: 44, 2: 36, 1: 30, 0: 25}
+    confidence = score_map.get(best_hits, 45)
 
-    if call_hits >= 6 and call_hits > put_hits:
+    if is_flat:
+        signal = "WAIT"
+        confidence = min(confidence, 48)
+        entry_timing = "Флэт (узкий канал) • Ждём выход цены"
+        why = f"Низкая волатильность • Фильтр отсеял шум ({best_hits}/11)"
+    elif call_hits >= 7 and (call_hits - put_hits) >= 4 and bull_candle:
         signal = "CALL"
-        entry_timing = "ВХОД СЕЙЧАС (на закрытии свечи)"
-        why = " • ".join((call_notes or ["Совпадение тренда и Т7"])[:3])
-    elif put_hits >= 6 and put_hits > call_hits:
+        entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
+        why = " • ".join((call_notes or ["Тренд + откат + свеча"])[:3])
+    elif put_hits >= 7 and (put_hits - call_hits) >= 4 and bear_candle:
         signal = "PUT"
-        entry_timing = "ВХОД СЕЙЧАС (на закрытии свечи)"
-        why = " • ".join((put_notes or ["Совпадение тренда и Т7"])[:3])
+        entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
+        why = " • ".join((put_notes or ["Тренд + откат + свеча"])[:3])
     else:
         signal = "WAIT"
-        entry_timing = "Ждем подтверждения импульса"
-        why = f"Т7 {'выше' if price > t7_now else 'ниже'} цены • Набор объема ({best_hits}/11)"
+        entry_timing = f"Ждём закрытие свечи • Сделка на {exp_label}"
+        why = f"Т7 {'выше' if price > t7_now else 'ниже'} цены • Фильтр качества ({best_hits}/11)"
 
     return {
-        "asset": asset,
-        "tf": tf_name,
-        "price": round(price, 5),
-        "payout": payout,
-        "signal": signal,
-        "confidence": confidence,
-        "hits": f"{best_hits}/11",
-        "exp": exp_time,
-        "timing": entry_timing,
-        "why": why,
+        "asset": asset, "tf": tf_name, "price": round(price, 5), "payout": payout,
+        "signal": signal, "confidence": confidence, "hits": f"{best_hits}/11",
+        "exp": exp_label, "exp_sec": exp_sec, "timing": entry_timing, "why": why,
         "t7_dir": "UP" if t7_up else ("DN" if t7_dn else "FLAT"),
         "t7_line": [round(float(v), 5) for v in t7_arr[-45:]],
-        "bank_bias": ex["bias"],
-        "bank_src": ex["source"],
-        "buyers": buyers_pct,
-        "sellers": 100 - buyers_pct,
-        "support": sup,
-        "resistance": res,
+        "bank_bias": ex["bias"], "bank_src": ex["source"],
+        "buyers": buyers_pct, "sellers": 100 - buyers_pct,
+        "support": sup, "resistance": res,
     }

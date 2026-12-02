@@ -120,7 +120,7 @@ function connectWS(){
         topbar.innerHTML = d.top_signals.map(t => {
           const cls = t.signal === "CALL" ? "call" : (t.signal === "PUT" ? "put" : "");
           const ar = t.signal === "CALL" ? "▲" : (t.signal === "PUT" ? "▼" : "•");
-          return `<div class="top-chip ${cls}" onclick="ws.send(JSON.stringify({asset:\x27${t.asset}\x27}))">${t.asset.replace("_otc","")} ${ar} ${t.confidence}%</div>`;
+          return `<div class="top-chip ${cls}" onclick="ws.send(JSON.stringify({asset:\x27${t.asset}\x27}))">${t.asset.replace("_otc","")} ${ar} ${t.confidence}% • ${t.exp || '3м'}</div>`;
         }).join("");
       }
       if(d.journal){
@@ -129,10 +129,17 @@ function connectWS(){
         jlist.innerHTML = d.journal.items.length ? d.journal.items.map(it => {
           const bcls = it.status === "WIN" ? "badge-win" : (it.status === "LOSS" ? "badge-loss" : "badge-open");
           const dcol = it.dir === "CALL" ? "#34d399" : "#f87171";
-          return `<div class="j-row"><div><b>${it.asset}</b> <span style="color:${dcol};font-weight:800">${it.dir}</span> (${it.conf}%)<div style="font-size:10px;color:var(--m)">${it.time} | Вход: ${it.entry_price}${it.close_price ? " -> "+it.close_price : ""}</div></div><span class="${bcls}">${it.status}</span></div>`;
+          return `<div class="j-row"><div><b>${it.asset}</b> <span style="color:${dcol};font-weight:800">${it.dir}</span> (${it.conf}%)<div style="font-size:10px;color:var(--m)">${it.time} • <b>${it.exp || '3 мин'}</b> | Вход: ${it.entry_price}${it.close_price ? " -> "+it.close_price : ""}</div></div><span class="${bcls}">${it.status}</span></div>`;
         }).join("") : `<div style="text-align:center;color:var(--m);padding:16px">Пока нет сигналов >=82%</div>`;
       }
       if(d.analysis && d.analysis.signal !== "WAIT" && d.analysis.confidence >= 82 && navigator.vibrate) navigator.vibrate([180,80,180]);
+      if(d.candles && d.candles.length >= 2 && d.analysis){
+        const step = Math.max(5, d.candles[d.candles.length-1].time - d.candles[d.candles.length-2].time);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const rem = Math.max(1, step - (nowSec % step));
+        const expEl = document.getElementById("exp");
+        if(expEl) expEl.textContent = `⏱ На ${d.analysis.exp || '3 мин'} • через ${rem}с`;
+      }
       draw(d.candles, d.analysis);
   };
   ws.onclose = () => setTimeout(connectWS, 500);
