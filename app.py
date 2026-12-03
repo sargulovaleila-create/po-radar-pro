@@ -22,11 +22,9 @@ STATE = {
 
 BASE_PRICES = {"EURUSD_otc": 1.0845, "GBPUSD_otc": 1.2672, "USDJPY_otc": 154.32, "XAUUSD_otc": 2645.5, "USCrude_otc": 69.4, "#AAPL_otc": 228.1, "#TSLA_otc": 342.8, "BTCUSD_otc": 94200.0}
 
+LIVE_ASSETS = {k: [] for k in ASSETS.keys()}
 for a in ALL_ASSETS:
-    base = BASE_PRICES.get(a, 1.15000)
-    STATE["payouts"][a] = random.choice([82, 85, 88, 90, 92])
-    now = time.time(); p = base
-    STATE["ticks"][a] = [(now - (2500 - i) * 15, (p := p * (1 + random.uniform(-0.0002, 0.0002)))) for i in range(2500)]
+    STATE["ticks"][a] = []
 
 def build_candles(ticks, tf_sec, limit=75):
     buckets = {}
@@ -133,9 +131,27 @@ async def po_worker():
                             subscribed = True
                             STATE["connected"] = True
                             STATE["status_msg"] = "PO LIVE"
+                            await ws.send('42["changeSymbol",{"asset":"EURUSD_otc","period":60}]')
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
                                 await asyncio.sleep(0.05)
+                        elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateAssets" and isinstance(pl[1], list):
+                            cat_map = {"currency": "Валюты (Биржа)", "stock": "Акции", "commodity": "Сырье и Металлы", "cryptocurrency": "Криптовалюты"}
+                            new_live = {k: [] for k in ASSETS.keys()}
+                            for item in pl[1]:
+                                if not isinstance(item, list) or len(item) < 6: continue
+                                sym, ctype, pay = str(item[1]), str(item[3]), int(item[5])
+                                is_open = int(item[14]) if len(item) > 14 else 1
+                                if not is_open or pay <= 0: continue
+                                STATE["payouts"][sym] = pay
+                                if sym not in STATE["ticks"]:
+                                    STATE["ticks"][sym] = []
+                                    await ws.send(f'42["subscribeSymbol","{sym}"]')
+                                cname = "Валюты (OTC)" if (ctype == "currency" and "_otc" in sym) else cat_map.get(ctype, "Акции")
+                                if sym not in new_live[cname]: new_live[cname].append(sym)
+                            if any(new_live.values()):
+                                LIVE_ASSETS.clear()
+                                LIVE_ASSETS.update(new_live)
                         elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in pl[1]:
                                 if isinstance(item, list) and len(item) >= 3:
@@ -226,10 +242,11 @@ async def ws_handler(websocket):
     try:
         while True:
             info = TIMEFRAMES[user_tf]; menu_data = {}; all_res = []
-            for cat_name, cat_assets in ASSETS.items():
+            src_assets = LIVE_ASSETS if any(LIVE_ASSETS.values()) else ASSETS
+            for cat_name, cat_assets in src_assets.items():
                 clist = []
                 for a in cat_assets:
-                    if STATE["connected"] and (time.time() - LIVE_SEEN.get(a, 0) > 25):
+                    if len(STATE["ticks"].get(a, [])) < 10:
                         continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
                     if len(c) >= 10:
