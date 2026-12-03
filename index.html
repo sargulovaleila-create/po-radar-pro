@@ -73,7 +73,7 @@ function beep(){try{const c=new(window.AudioContext||window.webkitAudioContext)(
 function connectWS(){
   ws=new WebSocket((location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws");
   ws.onmessage=e=>{
-    const d=JSON.parse(e.data);tc++;tc++;dot.classList.toggle("live",d.connected);sa=d.selected;md=d.menu||{};if(dd.classList.contains("open"))rm();
+    const d=JSON.parse(e.data);tc++;tc++;tc++;dot.classList.toggle("live",d.connected);sa=d.selected;md=d.menu||{};if(dd.classList.contains("open"))rm();
     if(d.rm){bt.textContent="$"+d.rm.balance.toFixed(2);rt.textContent="Риск "+d.rm.risk_pct+"% ($"+d.rm.stake.toFixed(2)+")"}
     if(d.analysis){
       const a=d.analysis;ca.textContent=a.asset;cp.textContent=a.payout+"%";mp.innerHTML=(d.status_msg||(d.connected?"PO LIVE":"ПОДКЛЮЧЕНИЕ..."))+" • <b>"+tc+"</b>";t7p.textContent="T7: "+(a.t7_dir==="UP"?"ВВЕРХ ▲":"ВНИЗ ▼");lp.textContent=a.price.toFixed(a.price>100?2:5);
