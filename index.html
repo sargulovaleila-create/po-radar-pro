@@ -61,7 +61,7 @@ input,textarea{width:100%;background:var(--bg);border:1px solid var(--b);color:v
 <div class="md" id="mdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><b>Настройки</b><input id="ib" type="number" value="100"><input id="ir" type="number" value="2"><textarea id="is" rows="3" placeholder='42["auth",...]'></textarea><button class="btn on" onclick="ws.send(JSON.stringify({balance:+ib.value||100,risk_pct:+ir.value||2,ssid:is.value}));mdl.classList.remove('open')">Сохранить</button></div></div>
 <div class="md" id="jmdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><div style="display:flex;justify-content:space-between"><b id="jstat">Журнал сигналов</b><span onclick="jmdl.classList.remove('open')">✕</span></div><div id="jlist" style="overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div></div>
 <script>
-let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,mp=80;
+let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,mp=80,tc=0;
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));b.classList.add("on");ac=b.dataset.c;rm()});
 function stf(t,b){document.querySelectorAll(".tfs .btn").forEach(x=>{if(x.id!=="pbtn")x.classList.remove("on")});b.classList.add("on");if(ws&&ws.readyState===1)ws.send(JSON.stringify({tf:t}))}
 function cycPay(){mp=mp===80?85:mp===85?90:80;pbtn.textContent="≥"+mp+"%";if(ws&&ws.readyState===1)ws.send(JSON.stringify({min_payout:mp}))}
@@ -73,10 +73,10 @@ function beep(){try{const c=new(window.AudioContext||window.webkitAudioContext)(
 function connectWS(){
   ws=new WebSocket((location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws");
   ws.onmessage=e=>{
-    const d=JSON.parse(e.data);dot.classList.toggle("live",d.connected);sa=d.selected;md=d.menu||{};if(dd.classList.contains("open"))rm();
+    const d=JSON.parse(e.data);tc++;dot.classList.toggle("live",d.connected);sa=d.selected;md=d.menu||{};if(dd.classList.contains("open"))rm();
     if(d.rm){bt.textContent="$"+d.rm.balance.toFixed(2);rt.textContent="Риск "+d.rm.risk_pct+"% ($"+d.rm.stake.toFixed(2)+")"}
     if(d.analysis){
-      const a=d.analysis;ca.textContent=a.asset;cp.textContent=a.payout+"%";mp.textContent=d.status_msg;t7p.textContent="T7: "+(a.t7_dir==="UP"?"ВВЕРХ ▲":"ВНИЗ ▼");lp.textContent=a.price.toFixed(a.price>100?2:5);
+      const a=d.analysis;ca.textContent=a.asset;cp.textContent=a.payout+"%";mp.innerHTML=(d.status_msg||(d.connected?"PO LIVE":"ПОДКЛЮЧЕНИЕ..."))+" • <b>"+tc+"</b>";t7p.textContent="T7: "+(a.t7_dir==="UP"?"ВВЕРХ ▲":"ВНИЗ ▼");lp.textContent=a.price.toFixed(a.price>100?2:5);
       if(lpv){lp.classList.toggle("up",a.price>lpv);lp.classList.toggle("dn",a.price<lpv)}lpv=a.price;
       buy.textContent="Покупатели "+a.buyers+"%";sell.textContent=a.sellers+"% Продавцы";pf.style.width=a.buyers+"%";
       fc.className="fc "+a.signal;rdr.className="radar "+a.signal+(au?" fast":"");sc.textContent=a.confidence+"%";
@@ -87,7 +87,7 @@ function connectWS(){
         if(au){au=false;sbtn.classList.remove("on");sbtn.textContent="📡 НАЙТИ СИГНАЛ";ws.send(JSON.stringify({auto_scan:false}));beep();if(navigator.vibrate)navigator.vibrate([120,60,120])}
       }else{rc.innerHTML=au?"ПОИСК<br>ЦЕЛИ...":"АНАЛИЗ<br>"+a.hits;sd.textContent=au?"СКАНИРУЕМ ВСЕ АКТИВЫ...":"СИГНАЛ НЕ СФОРМИРОВАН";ss.textContent="Ждём сильного совпадения ("+a.hits+")";wt.innerHTML="<b>Текущая ситуация:</b> "+a.why+". Нажмите <b>«НАЙТИ СИГНАЛ»</b> для автопоиска входа."}
     }
-    if(d.top_signals&&d.top_signals.length){topbar.innerHTML=d.top_signals.map(t=>`<div class="top-chip ${t.signal}" onclick="sel('${t.asset}')"><b>${t.asset.replace("_otc","")}</b> ${t.payout||""}% <b style="color:${t.signal==="CALL"?"#10b981":t.signal==="PUT"?"#f43f5e":"#94a3b8"}">${t.signal==="CALL"?"▲":t.signal==="PUT"?"▼":"•"} ${t.confidence}%</b></div>`).join("")}
+    if(d.top_signals&&d.top_signals.length){topbar.innerHTML=d.top_signals.map(t=>`<div class="top-chip ${t.signal}" onclick="sel('${t.asset}')"><b>${t.asset.replace("_otc","")}</b> ${t.payout?t.payout+"%":""} <b style="color:${t.signal==="CALL"?"#10b981":t.signal==="PUT"?"#f43f5e":"#94a3b8"}">${t.signal==="CALL"?"▲":t.signal==="PUT"?"▼":"•"} ${t.confidence}%</b></div>`).join("")}
     if(d.journal){jbtn.textContent="WR "+d.journal.winrate+"%";jstat.textContent="WR: "+d.journal.winrate+"% ("+d.journal.wins+"/"+d.journal.total+")";jlist.innerHTML=d.journal.items.map(it=>`<div style="background:var(--p2);padding:8px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between"><div><b>${it.asset} ${it.signal}</b> (${it.confidence}%)<br><span style="color:var(--m)">${it.time} • ${it.exp} • Вход: ${it.entry_price}</span></div><b style="color:${it.status==="WIN"?"#10b981":it.status==="LOSS"?"#f43f5e":"#f59e0b"}">${it.status}</b></div>`).join("")||"Пока нет сигналов"}
   };ws.onclose=()=>setTimeout(connectWS,600);ws.onerror=()=>ws.close();
 }
