@@ -18,8 +18,8 @@ def calc_t7(highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, period: int
     return ema(t7, 3)
 
 def calc_adx(highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, p: int = 14):
-    up = np.diff(highs, prepend=highs[0])
-    dn = -np.diff(lows, prepend=lows[0])
+    up = np.concatenate(([0.0], np.diff(highs)))
+    dn = np.concatenate(([0.0], -np.diff(lows)))
     pdm = np.where((up > dn) & (up > 0), up, 0.0)
     mdm = np.where((dn > up) & (dn > 0), dn, 0.0)
     tr = np.maximum(highs - lows, np.maximum(np.abs(highs - np.roll(closes, 1)), np.abs(lows - np.roll(closes, 1))))
