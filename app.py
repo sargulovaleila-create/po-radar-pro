@@ -160,7 +160,7 @@ async def po_worker():
                                     _b = BASE_PRICES.get(sym, 1.0)
                                     _t = time.time()
                                     STATE["ticks"][sym] = [(_t - (2500 - i) * 15, _b) for i in range(2500)]
-                                    asyncio.create_task(ws.send(f'42["subscribeSymbol","{sym}"]'))
+                                    if pay >= 80: await ws.send(f'42["subscribeSymbol","{sym}"]'); await asyncio.sleep(0.05)
                                 cname = "Валюты (OTC)" if (ctype == "currency" and "_otc" in sym) else cat_map.get(ctype, "Акции")
                                 if sym not in new_live[cname]: new_live[cname].append(sym)
                             if any(new_live.values()):
