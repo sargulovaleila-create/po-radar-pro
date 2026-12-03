@@ -239,7 +239,7 @@ async def ws_handler(websocket):
             strong = [r for r in all_res if r["signal"] != "WAIT" and r.get("payout", 0) >= min_payout]
             if strong:
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
-                if auto_scan and strong[0]["confidence"] >= 82: selected_asset = strong[0]["asset"]
+                if auto_scan and strong[0]["confidence"] >= 75: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
             candles = act.pop("_c", [])
             top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= min_payout], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
