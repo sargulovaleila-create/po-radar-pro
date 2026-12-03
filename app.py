@@ -140,6 +140,7 @@ async def po_worker():
                             STATE["connected"] = True
                             STATE["status_msg"] = "PO LIVE"
                             STATE["po_ws"] = ws
+                            STATE["cur_sym"] = ""
                             await ws.send('42["changeSymbol",{"asset":"EURUSD_otc","period":60}]')
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
@@ -169,11 +170,6 @@ async def po_worker():
                                 for k in new_live:
                                     new_live[k].sort(key=lambda x: (-STATE["payouts"].get(x, 0), x))
                                 LIVE_ASSETS.update(new_live)
-                                for _s, _p in list(STATE["payouts"].items()):
-                                    if _p >= 88 and _s not in STATE["po_exact"]:
-                                        await ws.send(f'42["subscribeSymbol","{_s}"]')
-                                        await asyncio.sleep(0.06)
-                        elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in _alist:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
