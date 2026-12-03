@@ -271,7 +271,19 @@ async def ws_handler(websocket):
                         all_res.append(res)
                         clist.append({"asset": a, "payout": res["payout"], "signal": res["signal"], "confidence": res["confidence"]})
                 menu_data[cat_name] = clist
-            strong = [r for r in all_res if r["signal"] != "WAIT" and r.get("payout", 0) >= min_payout]
+            strong = [r for r in all_res if r["signal"] != "WAIT"]
+            if auto_scan and (not strong or strong[0]["confidence"] < 78):
+                for _mtf in ("15s", "1m", "3m", "5m"):
+                    if _mtf == user_tf or _mtf not in TIMEFRAMES: continue
+                    _minf = TIMEFRAMES[_mtf]
+                    for _a in list(STATE["ticks"].keys()):
+                        if any(LIVE_ASSETS.values()) and _a not in STATE["payouts"]: continue
+                        _mc = build_candles(STATE["ticks"][_a], _minf["sec"], 60)
+                        if len(_mc) >= 10:
+                            _mr = analyze_candles(_a, _mc, _mtf, _minf["exp"], STATE["payouts"].get(_a, 80))
+                            if _mr["signal"] != "WAIT" and _mr["confidence"] >= 78:
+                                user_tf = _mtf; selected_asset = _a; auto_scan = False; break
+                    if not auto_scan: break
             if strong:
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 78: selected_asset = strong[0]["asset"]; auto_scan = False
