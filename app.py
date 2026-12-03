@@ -240,14 +240,15 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
 
 async def ws_handler(websocket):
     user_tf, selected_asset, auto_scan, min_payout = "1m", "EURUSD_otc", False, 70
+    locked_sig, lock_until = None, 0.0
     async def reader():
         nonlocal user_tf, selected_asset, auto_scan, min_payout
         try:
             async for msg in websocket:
                 cmd = json.loads(msg)
                 if "tf" in cmd and cmd["tf"] in TIMEFRAMES: user_tf = cmd["tf"]
-                if "asset" in cmd and cmd["asset"] in STATE["ticks"]: selected_asset = cmd["asset"]; auto_scan = False
-                if "auto_scan" in cmd: auto_scan = bool(cmd["auto_scan"])
+                if "asset" in cmd and cmd["asset"] in STATE["ticks"]: selected_asset = cmd["asset"]; auto_scan = False; locked_sig = None
+                if "auto_scan" in cmd: auto_scan = bool(cmd["auto_scan"]); locked_sig = None if auto_scan else locked_sig
                 if "min_payout" in cmd: min_payout = int(cmd["min_payout"])
                 if "ssid" in cmd and cmd["ssid"].strip(): STATE["ssid"] = cmd["ssid"].strip()
                 if "balance" in cmd: STATE["balance"] = max(1.0, float(cmd["balance"]))
@@ -275,7 +276,7 @@ async def ws_handler(websocket):
             if strong:
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 78: selected_asset = strong[0]["asset"]; auto_scan = False
-            act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
+            act = dict(next((r for r in all_res if r["asset"] == selected_asset), all_res[0])); _now = time.time(); _rem = max(1, int(tf_sec - (_now % tf_sec))); locked_sig, lock_until = (dict(act), _now + 25.0) if (act["signal"] in ("CALL", "PUT") and act["confidence"] >= 78) else (locked_sig, lock_until); act = dict(locked_sig) if (locked_sig and locked_sig["asset"] == act["asset"] and _now < lock_until) else act; act["timing"] = (f"ВХОД ПРЯМО СЕЙЧАС (осталось {_rem}с)" if _rem <= 6 else f"ВХОД ЧЕРЕЗ {_rem} СЕК (закрытие свечи)") + f" • На {act.get('exp', '2 мин')}" if act["signal"] in ("CALL", "PUT") else act["timing"]
             candles = act.pop("_c", [])
             top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= min_payout], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
