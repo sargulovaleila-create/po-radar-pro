@@ -177,6 +177,9 @@ async def po_worker():
                             for item in _alist:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
+                                    if sym not in STATE["ticks"]:
+                                        STATE["ticks"][sym] = [(ts - (2500 - i) * 15, val) for i in range(2500)]
+                                        STATE["po_exact"].add(sym)
                                     if sym in STATE["ticks"]:
                                         if sym not in STATE["po_exact"]:
                                             old = STATE["ticks"][sym][-1][1]
@@ -188,6 +191,9 @@ async def po_worker():
                             for item in pl:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
+                                    if sym not in STATE["ticks"]:
+                                        STATE["ticks"][sym] = [(ts - (2500 - i) * 15, val) for i in range(2500)]
+                                        STATE["po_exact"].add(sym)
                                     if sym in STATE["ticks"]:
                                         if sym not in STATE["po_exact"]:
                                             old = STATE["ticks"][sym][-1][1]
