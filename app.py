@@ -1,3 +1,4 @@
+import zlib
 import urllib.request, urllib.parse, time
 import asyncio, json, os, random, struct, time, zlib
 from http import HTTPStatus
