@@ -106,6 +106,11 @@ async def po_worker():
                             await ws.send('42["ps"]')
                             raw = await asyncio.wait_for(ws.recv(), timeout=30)
                         if isinstance(raw, bytes):
+                            if raw[:1] not in (b"[", b"4", b"0", b"2", b"3"):
+                                try:
+                                    raw = zlib.decompress(raw)
+                                except Exception:
+                                    pass
                             raw = raw.decode("utf-8", errors="ignore")
                         last_pkt = str(raw)[:20]
                         if raw == "2":
@@ -140,8 +145,11 @@ async def po_worker():
                             new_live = {k: [] for k in ASSETS.keys()}
                             for item in pl[1]:
                                 if not isinstance(item, list) or len(item) < 6: continue
-                                sym, ctype, pay = str(item[1]), str(item[3]), int(item[5])
-                                is_open = int(item[14]) if len(item) > 14 else 1
+                                try:
+                                    sym, ctype, pay = str(item[1]), str(item[3]), int(item[5] or 0)
+                                except Exception:
+                                    continue
+                                is_open = int(item[14]) if (len(item) > 14 and item[14] is not None) else 1
                                 if not is_open or pay <= 0: continue
                                 STATE["payouts"][sym] = pay
                                 if sym not in STATE["ticks"]:
@@ -246,7 +254,7 @@ async def ws_handler(websocket):
             for cat_name, cat_assets in src_assets.items():
                 clist = []
                 for a in cat_assets:
-                    if len(STATE["ticks"].get(a, [])) < 10:
+                    if len(STATE["ticks"].get(a, [])) < 1:
                         continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
                     if len(c) >= 10:
