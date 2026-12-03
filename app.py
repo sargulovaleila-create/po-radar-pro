@@ -229,6 +229,8 @@ async def ws_handler(websocket):
             for cat_name, cat_assets in ASSETS.items():
                 clist = []
                 for a in cat_assets:
+                    if STATE["connected"] and len(STATE["po_exact"]) >= 3 and a not in STATE["po_exact"]:
+                        continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
                     if len(c) >= 10:
                         res = analyze_candles(c, a, user_tf, info["exp"], STATE["payouts"].get(a, 80))
