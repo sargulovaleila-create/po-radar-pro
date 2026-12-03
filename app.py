@@ -139,8 +139,6 @@ async def po_worker():
                             subscribed = True
                             STATE["connected"] = True
                             STATE["status_msg"] = "PO LIVE"
-                            STATE["po_ws"] = ws
-                            STATE["cur_sym"] = ""
                             await ws.send('42["changeSymbol",{"asset":"EURUSD_otc","period":60}]')
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
@@ -170,12 +168,10 @@ async def po_worker():
                                 for k in new_live:
                                     new_live[k].sort(key=lambda x: (-STATE["payouts"].get(x, 0), x))
                                 LIVE_ASSETS.update(new_live)
+                        elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in _alist:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
-                                    if sym not in STATE["ticks"]:
-                                        STATE["ticks"][sym] = [(ts - (2500 - i) * 15, val) for i in range(2500)]
-                                        STATE["po_exact"].add(sym)
                                     if sym in STATE["ticks"]:
                                         if sym not in STATE["po_exact"]:
                                             old = STATE["ticks"][sym][-1][1]
@@ -187,9 +183,6 @@ async def po_worker():
                             for item in pl:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
-                                    if sym not in STATE["ticks"]:
-                                        STATE["ticks"][sym] = [(ts - (2500 - i) * 15, val) for i in range(2500)]
-                                        STATE["po_exact"].add(sym)
                                     if sym in STATE["ticks"]:
                                         if sym not in STATE["po_exact"]:
                                             old = STATE["ticks"][sym][-1][1]
@@ -283,19 +276,13 @@ async def ws_handler(websocket):
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 75: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
-            if STATE.get("po_ws") and STATE.get("cur_sym") != act["asset"]:
-                STATE["cur_sym"] = act["asset"]
-                try:
-                    await STATE["po_ws"].send(f'42["changeSymbol",{{"asset":"{act["asset"]}","period":60}}]')
-                    await STATE["po_ws"].send(f'42["subscribeSymbol","{act["asset"]}"]')
-                except Exception: pass
             candles = act.pop("_c", [])
             top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= min_payout], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
             for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
             await websocket.send(json.dumps({"connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset, "candles": candles, "analysis": act, "menu": menu_data, "top_signals": top_signals, "journal": journal_data, "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}}))
-            await asyncio.sleep(0.2); continue
+            await asyncio.sleep(0.8); continue
     except Exception: pass
     finally: rt.cancel()
 
