@@ -103,7 +103,7 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
     # 2. Уровни S/R и фильтр флэта (ATR vs ширина BB)
     atr = float(np.mean(highs[-14:] - lows[-14:])) if len(highs) >= 14 else float(np.mean(highs - lows))
     bb_width = bb_high - bb_low
-    is_flat = (atr <= 0) or (bb_width < atr * 1.6)
+    is_flat = (atr <= 0) or (bb_width < atr * 0.85)
 
     tol = max(atr * 0.45, price * 0.0005)
     if price <= sup + tol:
@@ -186,7 +186,7 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
         put_hits = min(put_hits, 5)
 
     best_hits = max(call_hits, put_hits)
-    score_map = {11: 98, 10: 96, 9: 93, 8: 89, 7: 84, 6: 74, 5: 62, 4: 52, 3: 44, 2: 36, 1: 30, 0: 25}
+    score_map = {11: 98, 10: 96, 9: 93, 8: 89, 7: 84, 6: 78, 5: 62, 4: 52, 3: 44, 2: 36, 1: 30, 0: 25}
     confidence = score_map.get(best_hits, 45)
 
     if is_flat:
@@ -194,11 +194,11 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
         confidence = min(confidence, 48)
         entry_timing = "Флэт (узкий канал) • Ждём выход цены"
         why = f"Низкая волатильность • Фильтр отсеял шум ({best_hits}/11)"
-    elif call_hits >= 7 and (call_hits - put_hits) >= 4 and bull_candle:
+    elif call_hits >= 6 and (call_hits - put_hits) >= 3:
         signal = "CALL"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
         why = " • ".join((call_notes or ["Тренд + откат + свеча"])[:3])
-    elif put_hits >= 7 and (put_hits - call_hits) >= 4 and bear_candle:
+    elif put_hits >= 6 and (put_hits - call_hits) >= 3:
         signal = "PUT"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
         why = " • ".join((put_notes or ["Тренд + откат + свеча"])[:3])
