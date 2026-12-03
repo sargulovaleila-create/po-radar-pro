@@ -24,7 +24,9 @@ BASE_PRICES = {"EURUSD_otc": 1.0845, "GBPUSD_otc": 1.2672, "USDJPY_otc": 154.32,
 
 LIVE_ASSETS = {k: [] for k in ASSETS.keys()}
 for a in ALL_ASSETS:
-    STATE["ticks"][a] = []
+    base = BASE_PRICES.get(a, 1.15000)
+    now = time.time()
+    STATE["ticks"][a] = [(now - (60 - i) * 5, base) for i in range(60)]
 
 def build_candles(ticks, tf_sec, limit=75):
     buckets = {}
@@ -149,7 +151,7 @@ async def po_worker():
                                     sym, ctype, pay = str(item[1]), str(item[3]), int(item[5] or 0)
                                 except Exception:
                                     continue
-                                is_open = int(item[14]) if (len(item) > 14 and item[14] is not None) else 1
+                                is_open = 1 if (len(item) <= 14 or item[14] in (1, True, "1")) else 0
                                 if not is_open or pay <= 0: continue
                                 STATE["payouts"][sym] = pay
                                 if sym not in STATE["ticks"]:
@@ -254,7 +256,7 @@ async def ws_handler(websocket):
             for cat_name, cat_assets in src_assets.items():
                 clist = []
                 for a in cat_assets:
-                    if len(STATE["ticks"].get(a, [])) < 1:
+                    if any(LIVE_ASSETS.values()) and a not in STATE["payouts"]:
                         continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
                     if len(c) >= 10:
