@@ -106,11 +106,15 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
     is_flat = (atr <= 0) or (bb_width < atr * 1.15)
 
     tol = max(atr * 0.45, price * 0.0005)
-    if price <= sup + tol:
-        call_hits += 1
+    near_sup = price <= sup + tol
+    near_res = price >= res - tol
+    room_up = (res - price) > atr * 0.35 or price > res
+    room_dn = (price - sup) > atr * 0.35 or price < sup
+    if near_sup:
+        call_hits += 2
         call_notes.append(f"отбой от S {sup}")
-    if price >= res - tol:
-        put_hits += 1
+    if near_res:
+        put_hits += 2
         put_notes.append(f"отбой от R {res}")
 
     # 3. RSI (более строгие зоны экстремумов)
@@ -189,19 +193,25 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
     score_map = {11: 98, 10: 96, 9: 93, 8: 89, 7: 84, 6: 78, 5: 62, 4: 52, 3: 44, 2: 36, 1: 30, 0: 25}
     confidence = score_map.get(best_hits, 45)
 
-    if is_flat:
+    if not room_up:
+        call_hits = min(call_hits, 5)
+    if not room_dn:
+        put_hits = min(put_hits, 5)
+    best_hits = max(call_hits, put_hits)
+    confidence = score_map.get(min(11, best_hits), 45)
+    if is_flat and not (near_sup or near_res):
         signal = "WAIT"
         confidence = min(confidence, 48)
-        entry_timing = "Флэт (узкий канал) • Ждём выход цены"
-        why = f"Низкая волатильность • Фильтр отсеял шум ({best_hits}/11)"
+        entry_timing = "БОКОВИК (середина канала) • Ждём границу S/R"
+        why = f"Боковик • S:{sup} / R:{res} • Ждём отбой от границы ({best_hits}/11)"
     elif call_hits >= 6 and (call_hits - put_hits) >= 3:
         signal = "CALL"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
-        why = " • ".join((call_notes or ["Тренд + откат + свеча"])[:3])
+        why = ("Боковик (отбой от S) • " if is_flat else "") + " • ".join((call_notes or ["Тренд + откат + свеча"])[:3]) + f" • S:{sup} / R:{res}"
     elif put_hits >= 6 and (put_hits - call_hits) >= 3:
         signal = "PUT"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
-        why = " • ".join((put_notes or ["Тренд + откат + свеча"])[:3])
+        why = ("Боковик (отбой от R) • " if is_flat else "") + " • ".join((put_notes or ["Тренд + откат + свеча"])[:3]) + f" • S:{sup} / R:{res}"
     else:
         signal = "WAIT"
         entry_timing = f"Ждём закрытие свечи • Сделка на {exp_label}"
