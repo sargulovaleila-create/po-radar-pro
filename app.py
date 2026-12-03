@@ -282,7 +282,7 @@ async def ws_handler(websocket):
             for r in all_res: r.pop("_c", None)
             bal, rp, slp = STATE["balance"], STATE["risk_pct"], STATE["stop_loss_pct"]
             await websocket.send(json.dumps({"connected": STATE["connected"], "status_msg": STATE["status_msg"], "auto_scan": auto_scan, "selected": selected_asset, "candles": candles, "analysis": act, "menu": menu_data, "top_signals": top_signals, "journal": journal_data, "rm": {"balance": round(bal, 2), "risk_pct": rp, "stake": round(bal * rp / 100, 2), "stop_loss_pct": slp, "max_loss": round(bal * slp / 100, 2)}}))
-            await asyncio.sleep(0.25); continue
+            await asyncio.sleep(0.1); continue
     except Exception: pass
     finally: rt.cancel()
 
