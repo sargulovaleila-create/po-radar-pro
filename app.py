@@ -143,10 +143,11 @@ async def po_worker():
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
                                 await asyncio.sleep(0.05)
-                        elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateAssets" and isinstance(pl[1], list):
+                        elif isinstance(pl, list) and ((len(pl) >= 2 and pl[0] == "updateAssets" and isinstance(pl[1], list)) or (len(pl) > 5 and isinstance(pl[0], list) and len(pl[0]) >= 6)):
+                            _alist = pl[1] if pl[0] == "updateAssets" else pl
                             cat_map = {"currency": "Валюты (Биржа)", "stock": "Акции", "commodity": "Сырье и Металлы", "cryptocurrency": "Криптовалюты"}
                             new_live = {k: [] for k in ASSETS.keys()}
-                            for item in pl[1]:
+                            for item in _alist:
                                 if not isinstance(item, list) or len(item) < 6: continue
                                 try:
                                     sym, ctype, pay = str(item[1]), str(item[3]), int(item[5] or 0)
@@ -163,7 +164,7 @@ async def po_worker():
                                 LIVE_ASSETS.clear()
                                 LIVE_ASSETS.update(new_live)
                         elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
-                            for item in pl[1]:
+                            for item in _alist:
                                 if isinstance(item, list) and len(item) >= 3:
                                     sym, ts, val = item[0], float(item[1]), float(item[2])
                                     if sym in STATE["ticks"]:
