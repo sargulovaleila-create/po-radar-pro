@@ -26,7 +26,7 @@ LIVE_ASSETS = {k: [] for k in ASSETS.keys()}
 for a in ALL_ASSETS:
     base = BASE_PRICES.get(a, 1.15000)
     now = time.time()
-    STATE["ticks"][a] = [(now - (60 - i) * 5, base) for i in range(60)]
+    STATE["ticks"][a] = [(now - (2500 - i) * 15, base) for i in range(2500)]
 
 def build_candles(ticks, tf_sec, limit=75):
     buckets = {}
@@ -156,7 +156,6 @@ async def po_worker():
                                 STATE["payouts"][sym] = pay
                                 if sym not in STATE["ticks"]:
                                     STATE["ticks"][sym] = []
-                                    await ws.send(f'42["subscribeSymbol","{sym}"]')
                                 cname = "Валюты (OTC)" if (ctype == "currency" and "_otc" in sym) else cat_map.get(ctype, "Акции")
                                 if sym not in new_live[cname]: new_live[cname].append(sym)
                             if any(new_live.values()):
