@@ -197,11 +197,11 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
     elif call_hits >= 6 and (call_hits - put_hits) >= 3:
         signal = "CALL"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
-        why = " • ".join((call_notes or ["Тренд + откат + свеча"])[:3])
+        why = " • ".join((call_notes or ["Тройное слияние (EMA50 + S/R + Осцилляторы)"])[:3])
     elif put_hits >= 6 and (put_hits - call_hits) >= 3:
         signal = "PUT"
         entry_timing = f"ВХОД НА ЗАКРЫТИИ СВЕЧИ • На {exp_label}"
-        why = " • ".join((put_notes or ["Тренд + откат + свеча"])[:3])
+        why = " • ".join((put_notes or ["Тройное слияние (EMA50 + S/R + Осцилляторы)"])[:3])
     else:
         signal = "WAIT"
         entry_timing = f"Ждём закрытие свечи • Сделка на {exp_label}"
