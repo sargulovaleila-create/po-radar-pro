@@ -157,11 +157,17 @@ async def po_worker():
                                 if not is_open or pay <= 0: continue
                                 STATE["payouts"][sym] = pay
                                 if sym not in STATE["ticks"]:
+                                    _b = BASE_PRICES.get(sym, 1.0)
+                                    _t = time.time()
+                                    STATE["ticks"][sym] = [(_t - (2500 - i) * 15, _b) for i in range(2500)]
+                                    asyncio.create_task(ws.send(f'42["subscribeSymbol","{sym}"]'))
                                     STATE["ticks"][sym] = []
                                 cname = "Валюты (OTC)" if (ctype == "currency" and "_otc" in sym) else cat_map.get(ctype, "Акции")
                                 if sym not in new_live[cname]: new_live[cname].append(sym)
                             if any(new_live.values()):
                                 LIVE_ASSETS.clear()
+                                for k in new_live:
+                                    new_live[k].sort(key=lambda x: (-STATE["payouts"].get(x, 0), x))
                                 LIVE_ASSETS.update(new_live)
                         elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in _alist:
