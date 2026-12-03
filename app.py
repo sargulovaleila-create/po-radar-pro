@@ -264,7 +264,7 @@ async def ws_handler(websocket):
                 for a in list(cat_assets):
                     if any(LIVE_ASSETS.values()) and a not in STATE["payouts"]:
                         continue
-                    c = build_candles(STATE["ticks"][a], info["sec"], 60)
+                    c = build_candles(list(STATE["ticks"].get(a, [])), info["sec"], 60)
                     if len(c) >= 10:
                         res = analyze_candles(c, a, user_tf, info["exp"], STATE["payouts"].get(a, 80))
                         res["_c"] = c[-45:]
