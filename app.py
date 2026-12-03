@@ -207,7 +207,7 @@ def process_signals_and_log(all_res, user_tf, sec_per_bar):
     return {"items": SIGNAL_LOG[:25], "wins": wins, "total": len(closed), "winrate": round((wins / len(closed)) * 100, 1) if closed else 0.0}
 
 async def ws_handler(websocket):
-    user_tf, selected_asset, auto_scan, min_payout = "1m", "EURUSD_otc", False, 80
+    user_tf, selected_asset, auto_scan, min_payout = "1m", "EURUSD_otc", False, 70
     async def reader():
         nonlocal user_tf, selected_asset, auto_scan, min_payout
         try:

@@ -44,7 +44,7 @@ input,textarea{width:100%;background:var(--bg);border:1px solid var(--b);color:v
   <div class="bal"><div style="font-size:13px;font-weight:800"><span class="dot" id="dot"></span><span id="bt">$100.00</span></div><div style="font-size:10px;color:var(--bl)" id="rt">Риск 2% ($2.00)</div></div>
   <button class="btn" id="jbtn" onclick="jmdl.classList.add('open')">WR 0%</button><button class="btn" onclick="mdl.classList.add('open')">⚙</button>
 </div>
-<div class="tfs"><button class="btn" onclick="stf('5s',this)">5c</button><button class="btn" onclick="stf('10s',this)">10c</button><button class="btn" onclick="stf('15s',this)">15c</button><button class="btn on" onclick="stf('1m',this)">1м</button><button class="btn" onclick="stf('3m',this)">3м</button><button class="btn" onclick="stf('5m',this)">5м</button><button class="btn" onclick="stf('10m',this)">10м</button><button class="btn" id="pbtn" onclick="cycPay()">≥80%</button></div>
+<div class="tfs"><button class="btn" onclick="stf('5s',this)">5c</button><button class="btn" onclick="stf('10s',this)">10c</button><button class="btn" onclick="stf('15s',this)">15c</button><button class="btn on" onclick="stf('1m',this)">1м</button><button class="btn" onclick="stf('3m',this)">3м</button><button class="btn" onclick="stf('5m',this)">5м</button><button class="btn" onclick="stf('10m',this)">10м</button><button class="btn" id="pbtn" onclick="cycPay()">≥70%</button></div>
 <div class="top-bar" id="topbar"><span style="font-size:11px;color:var(--m)">Сканер ТОП-3...</span></div>
 <div class="rwrap">
   <div class="rtop"><div style="display:flex;flex-direction:column;gap:5px"><div class="bdg" id="mp">Поток: ...</div><div class="bdg" id="t7p">T7: ...</div></div><div style="text-align:right"><div style="font-size:10px;color:var(--m);margin-bottom:2px">ЦЕНА АКТИВА</div><div class="lprice" id="lp">0.00000</div></div></div>
@@ -61,10 +61,10 @@ input,textarea{width:100%;background:var(--bg);border:1px solid var(--b);color:v
 <div class="md" id="mdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><b>Настройки</b><input id="ib" type="number" value="100"><input id="ir" type="number" value="2"><textarea id="is" rows="3" placeholder='42["auth",...]'></textarea><button class="btn on" onclick="ws.send(JSON.stringify({balance:+ib.value||100,risk_pct:+ir.value||2,ssid:is.value}));mdl.classList.remove('open')">Сохранить</button></div></div>
 <div class="md" id="jmdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><div style="display:flex;justify-content:space-between"><b id="jstat">Журнал сигналов</b><span onclick="jmdl.classList.remove('open')">✕</span></div><div id="jlist" style="overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div></div>
 <script>
-let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,minPay=80,tc=0;
+let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,minPay=70,tc=0;
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));b.classList.add("on");ac=b.dataset.c;rm()});
 function stf(t,b){document.querySelectorAll(".tfs .btn").forEach(x=>{if(x.id!=="pbtn")x.classList.remove("on")});b.classList.add("on");if(ws&&ws.readyState===1)ws.send(JSON.stringify({tf:t}))}
-function cycPay(){minPay=minPay===80?85:minPay===85?90:80;pbtn.textContent="≥"+minPay+"%";if(ws&&ws.readyState===1)ws.send(JSON.stringify({min_payout:minPay}))}
+function cycPay(){minPay=minPay===70?80:minPay===80?85:minPay===85?90:70;pbtn.textContent="≥"+minPay+"%";if(ws&&ws.readyState===1)ws.send(JSON.stringify({min_payout:minPay}))}
 function togFav(s){let f=JSON.parse(localStorage.getItem("po_fav")||"[]");f=f.includes(s)?f.filter(x=>x!==s):[...f,s];localStorage.setItem("po_fav",JSON.stringify(f));rm()}
 function sel(s){sa=s;dd.classList.remove("open");if(ws&&ws.readyState===1)ws.send(JSON.stringify({asset:s}))}
 function findSig(){au=!au;sbtn.classList.toggle("on",au);sbtn.textContent=au?"⏳ ИЩЕМ СИГНАЛ... (СТОП)":"📡 НАЙТИ СИГНАЛ";rdr.classList.toggle("fast",au);if(ws&&ws.readyState===1)ws.send(JSON.stringify({auto_scan:au}))}

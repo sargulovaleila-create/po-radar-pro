@@ -181,9 +181,9 @@ def analyze_candles(candles: list[dict], asset: str, tf_name: str, exp_time: str
     deep_overbought = (rsi_val >= 72 and stoch_val >= 82 and price >= bb_high - atr * 0.2)
 
     if trend_dn and not deep_oversold:
-        call_hits = min(call_hits, 5)
+        call_hits = min(call_hits, 6)
     if trend_up and not deep_overbought:
-        put_hits = min(put_hits, 5)
+        put_hits = min(put_hits, 6)
 
     best_hits = max(call_hits, put_hits)
     score_map = {11: 98, 10: 96, 9: 93, 8: 89, 7: 84, 6: 78, 5: 62, 4: 52, 3: 44, 2: 36, 1: 30, 0: 25}
