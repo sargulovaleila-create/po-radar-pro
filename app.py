@@ -170,7 +170,7 @@ try:
     SIGNAL_LOG = json.load(open(LOG_FILE, encoding="utf-8")) if os.path.exists(LOG_FILE) else []
 except Exception:
     SIGNAL_LOG = []
-LAST_LOGGED = {}
+LAST_LOGGED, LIVE_SEEN = {}, {}
 
 def send_tg_alert(text):
     t, c = os.environ.get("TG_BOT_TOKEN", "").strip(), os.environ.get("TG_CHAT_ID", "").strip()
@@ -229,7 +229,7 @@ async def ws_handler(websocket):
             for cat_name, cat_assets in ASSETS.items():
                 clist = []
                 for a in cat_assets:
-                    if STATE["connected"] and len(STATE["po_exact"]) >= 3 and a not in STATE["po_exact"]:
+                    if STATE["connected"] and (time.time() - LIVE_SEEN.get(a, 0) > 25):
                         continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
                     if len(c) >= 10:
