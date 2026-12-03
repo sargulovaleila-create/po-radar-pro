@@ -61,10 +61,10 @@ input,textarea{width:100%;background:var(--bg);border:1px solid var(--b);color:v
 <div class="md" id="mdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><b>Настройки</b><input id="ib" type="number" value="100"><input id="ir" type="number" value="2"><textarea id="is" rows="3" placeholder='42["auth",...]'></textarea><button class="btn on" onclick="ws.send(JSON.stringify({balance:+ib.value||100,risk_pct:+ir.value||2,ssid:is.value}));mdl.classList.remove('open')">Сохранить</button></div></div>
 <div class="md" id="jmdl" onclick="if(event.target===this)this.classList.remove('open')"><div class="mdc"><div style="display:flex;justify-content:space-between"><b id="jstat">Журнал сигналов</b><span onclick="jmdl.classList.remove('open')">✕</span></div><div id="jlist" style="overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div></div>
 <script>
-let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,mp=80,tc=0;
+let ws,ac="Валюты (OTC)",md={},sa="EURUSD_otc",lpv=0,au=false,minPay=80,tc=0;
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));b.classList.add("on");ac=b.dataset.c;rm()});
 function stf(t,b){document.querySelectorAll(".tfs .btn").forEach(x=>{if(x.id!=="pbtn")x.classList.remove("on")});b.classList.add("on");if(ws&&ws.readyState===1)ws.send(JSON.stringify({tf:t}))}
-function cycPay(){mp=mp===80?85:mp===85?90:80;pbtn.textContent="≥"+mp+"%";if(ws&&ws.readyState===1)ws.send(JSON.stringify({min_payout:mp}))}
+function cycPay(){minPay=minPay===80?85:minPay===85?90:80;pbtn.textContent="≥"+minPay+"%";if(ws&&ws.readyState===1)ws.send(JSON.stringify({min_payout:minPay}))}
 function togFav(s){let f=JSON.parse(localStorage.getItem("po_fav")||"[]");f=f.includes(s)?f.filter(x=>x!==s):[...f,s];localStorage.setItem("po_fav",JSON.stringify(f));rm()}
 function sel(s){sa=s;dd.classList.remove("open");if(ws&&ws.readyState===1)ws.send(JSON.stringify({asset:s}))}
 function findSig(){au=!au;sbtn.classList.toggle("on",au);sbtn.textContent=au?"⏳ ИЩЕМ СИГНАЛ... (СТОП)":"📡 НАЙТИ СИГНАЛ";rdr.classList.toggle("fast",au);if(ws&&ws.readyState===1)ws.send(JSON.stringify({auto_scan:au}))}
