@@ -259,9 +259,9 @@ async def ws_handler(websocket):
         while True:
             info = TIMEFRAMES[user_tf]; menu_data = {}; all_res = []
             src_assets = LIVE_ASSETS if any(LIVE_ASSETS.values()) else ASSETS
-            for cat_name, cat_assets in src_assets.items():
+            for cat_name, cat_assets in list(src_assets.items()):
                 clist = []
-                for a in cat_assets:
+                for a in list(cat_assets):
                     if any(LIVE_ASSETS.values()) and a not in STATE["payouts"]:
                         continue
                     c = build_candles(STATE["ticks"][a], info["sec"], 60)
