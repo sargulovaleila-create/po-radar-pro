@@ -139,6 +139,7 @@ async def po_worker():
                             subscribed = True
                             STATE["connected"] = True
                             STATE["status_msg"] = "PO LIVE"
+                            STATE["po_ws"] = ws
                             await ws.send('42["changeSymbol",{"asset":"EURUSD_otc","period":60}]')
                             for a in ALL_ASSETS:
                                 await ws.send(f'42["subscribeSymbol","{a}"]')
@@ -168,6 +169,10 @@ async def po_worker():
                                 for k in new_live:
                                     new_live[k].sort(key=lambda x: (-STATE["payouts"].get(x, 0), x))
                                 LIVE_ASSETS.update(new_live)
+                                for _s, _p in list(STATE["payouts"].items()):
+                                    if _p >= 88 and _s not in STATE["po_exact"]:
+                                        await ws.send(f'42["subscribeSymbol","{_s}"]')
+                                        await asyncio.sleep(0.06)
                         elif isinstance(pl, list) and len(pl) >= 2 and pl[0] == "updateStream" and isinstance(pl[1], list):
                             for item in _alist:
                                 if isinstance(item, list) and len(item) >= 3:
@@ -276,6 +281,12 @@ async def ws_handler(websocket):
                 strong.sort(key=lambda x: x["confidence"], reverse=True)
                 if auto_scan and strong[0]["confidence"] >= 75: selected_asset = strong[0]["asset"]
             act = next((r for r in all_res if r["asset"] == selected_asset), all_res[0])
+            if STATE.get("po_ws") and STATE.get("cur_sym") != act["asset"]:
+                STATE["cur_sym"] = act["asset"]
+                try:
+                    await STATE["po_ws"].send(f'42["changeSymbol",{{"asset":"{act["asset"]}","period":60}}]')
+                    await STATE["po_ws"].send(f'42["subscribeSymbol","{act["asset"]}"]')
+                except Exception: pass
             candles = act.pop("_c", [])
             top_signals = [{"asset": x["asset"], "signal": x["signal"], "confidence": x["confidence"], "exp": x.get("exp", "3 мин")} for x in sorted([r for r in all_res if r.get("payout", 0) >= min_payout], key=lambda x: (1 if x.get("signal") != "WAIT" else 0, x.get("confidence", 0)), reverse=True)[:3]]
             journal_data = process_signals_and_log(all_res, user_tf, info["sec"])
